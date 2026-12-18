@@ -93,6 +93,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
 
         private readonly UiElementParents rootCache;
         private readonly UiElementParents passiveSkillTreeCache;
+        private bool? lastControllerMode;
         private readonly List<AtlasMapNode> atlasMaps = new();
         private readonly List<AtlasRegionButton> atlasOceanButtons = new();
         private readonly List<PlayerMarker> atlasMarkers = new();
@@ -479,6 +480,9 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         /// <inheritdoc />
         protected override void CleanUpData()
         {
+            this.lastControllerMode = null;
+            this.rootCache.Clear();
+            this.passiveSkillTreeCache.Clear();
             this.passiveskilltreenodes.Address = IntPtr.Zero;
             this.sekhemasTrialMapPanel.Address = IntPtr.Zero;
             this.MiniMap.Address = IntPtr.Zero;
@@ -509,6 +513,13 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         /// <inheritdoc />
         protected override void UpdateData(bool hasAddressChanged)
         {
+            if (hasAddressChanged || this.lastControllerMode != Core.GHSettings.EnableControllerMode)
+            {
+                this.rootCache.Clear();
+                this.passiveSkillTreeCache.Clear();
+                this.lastControllerMode = Core.GHSettings.EnableControllerMode;
+            }
+
             this.UpdateParentsCache();
             // Children are the toggle, full menu and compact banner. Their labels are localized.
             this.PauseMenu.Address = Core.GHSettings.EnableControllerMode
@@ -518,7 +529,13 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             var data1 = reader.ReadMemory<ImportantUiElementsOffsets>(Core.GHSettings.IsTaiwanClient ? this.Address - 0x08 : this.Address);
             if (Core.GHSettings.EnableControllerMode)
             {
-                this.UpdateMapAddresses(ResolveChildAddress(this.Address, [6]));
+                // The controller HUD can be recreated without changing the area.
+                // A failed lookup returns two zero addresses, clearing stale viewports.
+                MapUiResolver.TryResolveFromGameUi(this.Address, true,
+                    reader.TryReadMemory, reader.TryReadMemory, reader.TryReadMemory,
+                    out var largeMap, out var miniMap);
+                this.LargeMap.Address = largeMap;
+                this.MiniMap.Address = miniMap;
                 this.UpdateWorldMapPanelAddresses(ResolveChildAddress(this.Address, [23]), ResolveChildAddress(this.Address, [26]));
                 if (this.IsCoopMode())
                 {
