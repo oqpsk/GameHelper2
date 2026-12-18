@@ -247,6 +247,31 @@ namespace Conquerors
             var required = Number(body?[1]?[2]?[1]?[1]);
             var width = cards.Length / 2;
             var layout = ReadLayout(controller.Address, name, required, width);
+            return MakeEnemy(cards, name, required, layout, Number(body?[2]?[0]?[0]?[2]));
+        }
+
+        // Endgame uses the map device's detail panel rather than the campaign popup.
+        // Ignore hidden detail cards left over from a previous selection.
+        private Enemy? ReadEndgameEnemy(UiElementBase? details)
+        {
+            if (details is not { IsVisible: true } || details[1] is not { IsVisible: true } panel ||
+                panel[25] is not { IsVisible: true } body || body[2]?[0] is not { IsVisible: true } grid)
+                return null;
+
+            var shown = Number(body[1]?[0]?[0]?[2]);
+            if (shown <= 0 || this.ReadCards(grid) is not { } cards) return null;
+            var name = UiElementBase.ReadLabelText(panel[0]?.Address ?? 0);
+            var requirements = body[3];
+            var required = requirements?[2]?[0]?[1] is { IsVisible: true } power ? Number(power) : 0;
+            // The siege item occupies a separate requirement line above the power threshold.
+            var siege = cards.Length == 8 && requirements?[1]?[0]?[1] is { IsVisible: true } item &&
+                UiElementBase.ReadLabelText(item.Address).Length > 0;
+            return MakeEnemy(cards, name, required, new FormationLayout(cards.Length / 2, siege), shown);
+        }
+
+        private static Enemy? MakeEnemy(Card[] cards, string name, int required, FormationLayout layout, int shown)
+        {
+            var width = cards.Length / 2;
             // Row II is above row I. Corrupted Hamlet still has eight UI children,
             // with columns 3 and 4 hidden at the end of each row.
             var slots = new Stack?[8];
@@ -257,15 +282,17 @@ namespace Conquerors
             }
 
             var enemy = new Enemy(name, slots, required) { Layout = layout };
-            var shown = Number(body?[2]?[0]?[0]?[2]);
             return name.Length > 0 && enemy.Power > 0 && (shown == 0 || shown == enemy.Power) ? enemy : null;
         }
 
         public Battle? Read(ImportantUiElements ui, UiElementBase map, bool pinned)
         {
             var missions = map[15];
+            if (missions?[3]?[1]?.TotalChildrens is not (4 or 6 or 8) &&
+                map[16] is { IsVisible: true } alternate && alternate[3]?[1]?.TotalChildrens is 4 or 6 or 8)
+                missions = alternate;
             if (missions is not { IsVisible: true }) return null;
-            var enemy = this.ReadEnemy(missions[0]);
+            var enemy = this.ReadEndgameEnemy(map[20]) ?? this.ReadEnemy(missions[0]);
             // Completed missions only expose the tooltip. Prefer an explicit
             // selection if the mouse happens to cross another map icon.
             if (enemy == null && map[20] is { IsVisible: true } tooltip)

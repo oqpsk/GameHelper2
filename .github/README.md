@@ -6,6 +6,8 @@ Unofficial controller builds based on [Gordin/GameHelper2](https://github.com/Go
 
 The controller map fix is based on [PR #10](https://github.com/Gordin/GameHelper2/pull/10). Starting with v3.0.8-controller-r2 the resolver checks the PoE2 1.0 controller HUD first, including after switching from keyboard in the same area. The resolver was checked against a live game. Automated tests use synthetic UI data. See the [manual checklist](../Tests/MapUiResolver.Tests/README.md) for rendering checks.
 
+The Conquerors planner also reads selected endgame encounters on the keyboard and mouse world map. Select the encounter, then open the army panel. The planner checks the enemy power against the displayed total before suggesting a formation. If the common Chinese font range lacks characters in a name, it loads the full Chinese range for the session without changing saved settings.
+
 ## Release workflow
 
 At minute 17 each hour, the workflow checks for stable upstream releases starting at v3.0.8. It skips the rolling `latest` alias, prereleases, drafts and completed builds. Each run takes the oldest pending version. GitHub may delay scheduled runs or disable them after 60 days of repository inactivity. Use **Actions → Controller releases → Run workflow** on main to check immediately.

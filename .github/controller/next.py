@@ -8,7 +8,7 @@ from pathlib import Path
 UPSTREAM = "Gordin/GameHelper2"
 FORK = "oqpsk/GameHelper2"
 START = "2026-12-17T10:52:13Z"
-REVISIONS = {"v3.0.8": 2}
+REVISIONS = {"v3.0.8": 3}
 
 
 def release_tag(tag):

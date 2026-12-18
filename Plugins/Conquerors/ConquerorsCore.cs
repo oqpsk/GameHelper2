@@ -4,6 +4,7 @@
 
 namespace Conquerors
 {
+    using ClickableTransparentOverlay;
     using GameHelper;
     using GameHelper.Plugin;
     using GameHelper.RemoteEnums;
@@ -29,6 +30,7 @@ namespace Conquerors
         private bool pinned;
         private Plan? plan;
         private Stack[] roster = [];
+        private (string Path, int Size)? expandedFont;
 
         public override void OnEnable(bool isGameOpened)
         {
@@ -98,7 +100,37 @@ namespace Conquerors
             {
                 this.roster = stacks;
                 this.plan = FormationPlanner.Suggest(stacks, this.target);
+                this.EnsureNameGlyphs(this.target);
             }
+        }
+
+        // Game-localized names can contain characters missing from the common Chinese atlas.
+        // ReplaceFont queues the rebuild between frames and leaves the saved settings alone.
+        private void EnsureNameGlyphs(Enemy enemy)
+        {
+            var settings = Core.GHSettings;
+            if (settings.UniversalFont || settings.FontLanguage != FontGlyphRangeType.ChineseSimplifiedCommon ||
+                !string.IsNullOrEmpty(settings.FontCustomGlyphRange) ||
+                this.expandedFont == (settings.FontPathName, settings.FontSize))
+                return;
+
+            var font = ImGui.GetFont();
+            if (MissingChineseGlyph(font, enemy.Name) ||
+                enemy.Slots.Any(s => s != null && MissingChineseGlyph(font, s.Type.Name)) ||
+                this.roster.Any(s => MissingChineseGlyph(font, s.Type.Name)))
+            {
+                if (Core.Overlay.ReplaceFont(settings.FontPathName, settings.FontSize, FontGlyphRangeType.ChineseFull))
+                    this.expandedFont = (settings.FontPathName, settings.FontSize);
+            }
+        }
+
+        private static bool MissingChineseGlyph(ImFontPtr font, string text)
+        {
+            var lookup = font.IndexLookup;
+            foreach (var c in text)
+                if (c is >= '\u4e00' and <= '\u9fff' && (c >= lookup.Size || lookup[c] == ushort.MaxValue))
+                    return true;
+            return false;
         }
 
         public override void DrawUI()

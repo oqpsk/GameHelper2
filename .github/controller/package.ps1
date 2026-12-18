@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $build = Resolve-Path 'GameHelper/bin/Release/net10.0-windows/win-x64'
 $archive = 'GameHelper2-Controller-win-x64.zip'
-foreach ($file in @('GameHelper.exe', 'GameHelper.dll', 'GameOffsets.dll', 'Launcher.exe', 'Plugins/Radar/Radar.dll', 'cimgui.dll')) {
+foreach ($file in @('GameHelper.exe', 'GameHelper.dll', 'GameOffsets.dll', 'Launcher.exe', 'Plugins/Radar/Radar.dll', 'Plugins/Conquerors/Conquerors.dll', 'cimgui.dll')) {
     if (!(Test-Path -LiteralPath (Join-Path $build $file) -PathType Leaf)) {
         throw "Missing build output: $file"
     }
