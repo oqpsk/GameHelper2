@@ -1,0 +1,91 @@
+name: Controller releases
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: controller-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'oqpsk/GameHelper2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/controller/next.py
+
+  build:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      tree: ${{ steps.merge.outputs.tree }}
+      upstream: ${{ steps.merge.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: merge
+        shell: bash
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: bash .github/controller/merge.sh
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build full solution and test controller maps
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet build GameOverlay.sln -c Release --source https://api.nuget.org/v3/index.json
+          dotnet run --project Tests/MapUiResolver.Tests -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json
+          ./.github/controller/package.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: controller
+          path: controller-dist/*.zip*
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - id: merge
+        run: bash .github/controller/merge.sh
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: controller
+          path: controller-dist
+      - name: Publish tested source, ZIP and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TREE: ${{ needs.build.outputs.tree }}
+          EXPECTED_UPSTREAM: ${{ needs.build.outputs.upstream }}
+          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream }}
+        run: bash .github/controller/publish.sh

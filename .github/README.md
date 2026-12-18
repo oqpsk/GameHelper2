@@ -1,0 +1,15 @@
+# GameHelper2 · Controller
+
+[Download the latest Windows x64 ZIP](https://github.com/oqpsk/GameHelper2/releases/latest/download/GameHelper2-Controller-win-x64.zip) · [Releases](https://github.com/oqpsk/GameHelper2/releases) · [Build history](https://github.com/oqpsk/GameHelper2/actions/workflows/controller.yml)
+
+Unofficial controller builds based on [Gordin/GameHelper2](https://github.com/Gordin/GameHelper2). Extract to a new folder and start `GameHelper/Launcher.exe`. Install the .NET 10 Desktop Runtime for Windows x64 if needed. The ZIP contains no personal settings. Use the adjacent SHA256 file to verify the download.
+
+The controller map fix is based on [PR #10](https://github.com/Gordin/GameHelper2/pull/10). Only the earlier PoE2 0.5.5 build has been tested in game. Automated tests use synthetic UI data. See the [manual checklist](../Tests/MapUiResolver.Tests/README.md) for new versions.
+
+## Release workflow
+
+At minute 17 each hour, the workflow checks for stable upstream releases starting at v3.0.8. It skips the rolling `latest` alias, prereleases, drafts and completed builds. Each run takes the oldest pending version. GitHub may delay scheduled runs or disable them after 60 days of repository inactivity. Use **Actions → Controller releases → Run workflow** on main to check immediately.
+
+The Windows job merges the tag locally, builds the entire solution, runs the regression checks and packages the output. The Linux publisher repeats the merge and compares Git trees before pushing main and the version tag together. It uploads assets to a draft and marks it latest only after both uploads succeed.
+
+If an upstream change conflicts, resolve the merge on main, retain the controller changes and rerun the workflow. A failed build leaves the previous download available. Failed draft uploads are retried on the next run. The original PR branch is separate.
