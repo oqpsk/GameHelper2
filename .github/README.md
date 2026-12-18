@@ -4,7 +4,7 @@
 
 Unofficial controller builds based on [Gordin/GameHelper2](https://github.com/Gordin/GameHelper2). Extract to a new folder and start `GameHelper/Launcher.exe`. Install the .NET 10 Desktop Runtime for Windows x64 if needed. The ZIP contains no personal settings. Use the adjacent SHA256 file to verify the download.
 
-The controller map fix is based on [PR #10](https://github.com/Gordin/GameHelper2/pull/10). Only the earlier PoE2 0.5.5 build has been tested in game. Automated tests use synthetic UI data. See the [manual checklist](../Tests/MapUiResolver.Tests/README.md) for new versions.
+The controller map fix is based on [PR #10](https://github.com/Gordin/GameHelper2/pull/10). Starting with v3.0.8-controller-r2 the resolver checks the PoE2 1.0 controller HUD first, including after switching from keyboard in the same area. The resolver was checked against a live game. Automated tests use synthetic UI data. See the [manual checklist](../Tests/MapUiResolver.Tests/README.md) for rendering checks.
 
 ## Release workflow
 

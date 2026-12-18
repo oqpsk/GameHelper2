@@ -4,7 +4,8 @@ set -euo pipefail
 [[ "$TAG" =~ ^v?[0-9]+(\.[0-9]+){1,3}[a-zA-Z]?$ ]]
 git fetch --no-tags https://github.com/Gordin/GameHelper2.git "refs/tags/$TAG"
 upstream=$(git rev-parse 'FETCH_HEAD^{commit}')
-ref="refs/tags/$TAG-controller"
+[[ "$RELEASE_TAG" =~ ^"$TAG-controller"(-r[0-9]+)?$ ]]
+ref="refs/tags/$RELEASE_TAG"
 if git show-ref --verify --quiet "$ref"; then
     # A previous run pushed the tag but did not finish uploading the release.
     git merge-base --is-ancestor "$upstream" "$ref"

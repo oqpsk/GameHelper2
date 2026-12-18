@@ -8,6 +8,12 @@ from pathlib import Path
 UPSTREAM = "Gordin/GameHelper2"
 FORK = "oqpsk/GameHelper2"
 START = "2026-12-17T10:52:13Z"
+REVISIONS = {"v3.0.8": 2}
+
+
+def release_tag(tag):
+    revision = REVISIONS.get(tag, 1)
+    return f"{tag}-controller" + (f"-r{revision}" if revision > 1 else "")
 
 
 def releases(repo):
@@ -23,7 +29,7 @@ def next_tag(upstream, local):
         tag = item["tag_name"]
         if item["draft"] or item["prerelease"] or (item["published_at"] or "") < START:
             continue
-        if tag == "latest" or f"{tag}-controller" in published:
+        if tag == "latest" or release_tag(tag) in published:
             continue
         if not re.fullmatch(r"v?[0-9]+(?:\.[0-9]+){1,3}[a-zA-Z]?", tag):
             raise ValueError(f"Check upstream release tag format: {tag!r}")
@@ -36,3 +42,4 @@ if __name__ == "__main__":
     print(f"Next upstream release: {tag}" if tag else "All releases are up to date.")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         print(f"tag={tag}", file=output)
+        print(f"release_tag={release_tag(tag) if tag else ''}", file=output)

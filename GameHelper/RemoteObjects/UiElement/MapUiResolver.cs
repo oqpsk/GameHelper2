@@ -15,8 +15,9 @@ namespace GameHelper.RemoteObjects.UiElement
         internal delegate bool TryReadMemory<T>(IntPtr address, out T value) where T : unmanaged;
 
         /// <summary>
-        ///     PoE2 0.5.5 uses GameUi[6][0/1] for keyboard and GameUi[0][1/2]
-        ///     for controller. The old controller manager +0xB98 is a different container.
+        ///     PoE2 1.0 uses GameUi[2][1/2] for controller. Resolve from the current
+        ///     HUD on every call, including after hot switching without changing areas.
+        ///     Only try the 0.5.5 layout if the new pair fails validation.
         /// </summary>
         internal static bool TryResolveFromGameUi(
             IntPtr gameUiAddress,
@@ -28,8 +29,16 @@ namespace GameHelper.RemoteObjects.UiElement
             out IntPtr miniMapAddress)
         {
             largeMapAddress = miniMapAddress = IntPtr.Zero;
-            return TryReadChild(gameUiAddress, controllerMode ? 0 : 6, readElement, readPointer, out var parent) &&
-                   TryResolve(parent, controllerMode, readElement, readPointer, readMap,
+            if (controllerMode &&
+                TryReadChild(gameUiAddress, 2, readElement, readPointer, out var currentParent) &&
+                TryResolve(currentParent, true, readElement, readPointer, readMap,
+                    out largeMapAddress, out miniMapAddress))
+            {
+                return true;
+            }
+
+            return TryReadChild(gameUiAddress, controllerMode ? 0 : 6, readElement, readPointer, out var legacyParent) &&
+                   TryResolve(legacyParent, controllerMode, readElement, readPointer, readMap,
                        out largeMapAddress, out miniMapAddress);
         }
 

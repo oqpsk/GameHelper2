@@ -10,10 +10,37 @@ using GameOffsets.Objects.UiElement;
 var passed = 0;
 Run("resolves the live child vector", memory => ExpectResolved(memory));
 Run("resolves keyboard GameUi[6][0/1]", memory => ExpectGameUiResolved(memory, false));
-Run("resolves controller GameUi[0][1/2] with a leading non-map child", memory =>
+Run("resolves legacy controller GameUi[0][1/2]", memory =>
+{
+    memory.SetControllerLayout(0);
+    ExpectGameUiResolved(memory, true);
+});
+Run("resolves PoE2 1.0 controller large map and minimap with an empty child 0", memory =>
 {
     memory.SetControllerLayout();
+    memory.MiniMap.UiElementBase.Flags = 0;
+    memory.LargeMap.Zoom = memory.MiniMap.Zoom = 0.5f;
     ExpectGameUiResolved(memory, true);
+    memory.MiniMap.UiElementBase.Flags = 0x800;
+    memory.LargeMap.UiElementBase.Flags = 0;
+    ExpectGameUiResolved(memory, true);
+});
+Run("keyboard to controller to keyboard with a transient missing HUD", memory =>
+{
+    ExpectGameUiResolved(memory, false);
+    memory.SetControllerLayout();
+    memory.MissingParent = true;
+    Assert(!MapUiResolver.TryResolveFromGameUi(Memory.GameUiAddress, true,
+        memory.Read, memory.Read, memory.Read, out var large, out var mini) &&
+        large == IntPtr.Zero && mini == IntPtr.Zero, "Stale maps during mode switch.");
+    memory.MissingParent = false;
+    memory.LargeMap.UiElementBase.Self = memory.FirstChild = new IntPtr(0x60000);
+    memory.MiniMap.UiElementBase.Self = memory.SecondChild = new IntPtr(0x70000);
+    ExpectGameUiResolved(memory, true);
+    memory.ControllerLayout = false;
+    memory.LargeMap.UiElementBase.Self = memory.FirstChild = Memory.LargeAddress;
+    memory.MiniMap.UiElementBase.Self = memory.SecondChild = Memory.MiniAddress;
+    ExpectGameUiResolved(memory, false);
 });
 Run("does not reuse keyboard child indices in controller mode", memory =>
 {
@@ -153,6 +180,7 @@ sealed class Memory
     public static readonly IntPtr GameUiAddress = new(0x80000);
     public static readonly IntPtr GameUiVector = new(0x90000);
     public bool ControllerLayout;
+    private int controllerParentIndex;
     public IntPtr FirstChild = LargeAddress;
     public IntPtr SecondChild = MiniAddress;
     public bool MissingParent, MissingPointer, MissingMap;
@@ -165,8 +193,9 @@ sealed class Memory
     public MapUiElementOffset LargeMap = CreateMap(LargeAddress);
     public MapUiElementOffset MiniMap = CreateMap(MiniAddress);
 
-    public void SetControllerLayout()
+    public void SetControllerLayout(int index = 2)
     {
+        controllerParentIndex = index;
         ControllerLayout = true;
         Parent.ChildrensPtr.Last = Parent.ChildrensPtr.End = VectorAddress + 24;
     }
@@ -184,8 +213,9 @@ sealed class Memory
             };
         if (typeof(T) == typeof(IntPtr) && !MissingPointer)
         {
-            if (address == GameUiVector + (ControllerLayout ? 0 : 6)*8) found = ParentAddress;
-            if (address == GameUiVector + (ControllerLayout ? 6 : 0)*8) found = IntPtr.Zero;
+            if (address >= GameUiVector && address < GameUiVector + 7*8)
+                found = address == GameUiVector + (ControllerLayout ? controllerParentIndex : 6)*8
+                    ? ParentAddress : IntPtr.Zero;
             var firstMapOffset = ControllerLayout ? 8 : 0;
             if (ControllerLayout && address == VectorAddress) found = new IntPtr(0xA0000);
             if (address == VectorAddress + firstMapOffset) found = FirstChild;

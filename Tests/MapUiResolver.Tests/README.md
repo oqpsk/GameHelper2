@@ -14,6 +14,12 @@ a nonzero exit code. It does not attach to a game or validate live offsets.
 
 ## Historical validation and manual checks
 
+PoE2 1.0 on v3.0.8-controller-r2: the active HUD changed during a keyboard to
+controller switch. The previous controller parent at index 0 had no children.
+The production resolver returned the large map and minimap at indices [2][1]
+and [2][2] on a live controller HUD. Both had zoom 0.5. This checks lookup,
+not the final overlay rendering. Repeat the manual checks after game updates.
+
 Live read-only inspection of PoE2 0.5.5 confirmed controller viewports at
 `GameUi[0][1]` (large) and `GameUi[0][2]` (mini). Both have the same viewport
 vtable, valid parent backlinks and zoom 0.5. The large viewport was visible and
@@ -38,5 +44,5 @@ works in-game in controller mode. The broader gameplay regression checklist is:
 
 The current build keeps upstream's keyboard lookup. The synthetic keyboard
 fixture checks that the controller resolver rejects the legacy keyboard layout.
-Only 0.5.5 was verified in game. For each new game version, check the HUD
+Only 0.5.5 rendering was verified in game. For each new game version, check the HUD
 with Radar's Draw Area/Zone Map setting enabled.

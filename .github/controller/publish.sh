@@ -5,7 +5,7 @@ name=GameHelper2-Controller-win-x64.zip
 cd controller-dist
 sha256sum -c "$name.sha256"
 cd ..
-tag="$TAG-controller"
+tag="$RELEASE_TAG"
 if ! git show-ref --verify --quiet "refs/tags/$tag"; then
     if git rev-parse --verify -q MERGE_HEAD; then
         git -c user.name=github-actions -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
@@ -18,7 +18,7 @@ fi
 
 # Keep partially uploaded releases in draft. A retry can safely replace draft assets.
 if ! gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft-status"; then
-    gh release create "$tag" --draft --verify-tag --title "GameHelper2 $TAG · Controller (Windows x64)" \
+    gh release create "$tag" --draft --verify-tag --title "GameHelper2 $tag (Windows x64)" \
         --notes "Unofficial controller build based on [Gordin/GameHelper2 $TAG](https://github.com/Gordin/GameHelper2/releases/tag/$TAG) ($UPSTREAM_SHA).
 
 Full Release build and synthetic map tests passed. In-game controller behavior has not been verified for this release.

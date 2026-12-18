@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.next.outputs.tag }}
+      release_tag: ${{ steps.next.outputs.release_tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -45,6 +46,7 @@ jobs:
         shell: bash
         env:
           TAG: ${{ needs.check.outputs.tag }}
+          RELEASE_TAG: ${{ needs.check.outputs.release_tag }}
         run: bash .github/controller/merge.sh
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
@@ -72,6 +74,7 @@ jobs:
       contents: write
     env:
       TAG: ${{ needs.check.outputs.tag }}
+      RELEASE_TAG: ${{ needs.check.outputs.release_tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
