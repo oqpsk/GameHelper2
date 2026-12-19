@@ -4,11 +4,13 @@ namespace Conquerors
     {
         // Each card can be deployed once with an integer count in [1, inventory].
         // Work only on snapshots, never on live UI objects.
-        private Plan ShiftPlan()
+        private Plan ShiftPlan(int margin)
         {
             if (this.minimum <= 0 || this.seedOrder.Length == 0)
                 return new Plan(new Stack?[8], new());
 
+            var seeds = new List<(int[] Ids, int[] Counts)>();
+            long ceiling = this.minimum * (100 + Math.Clamp(margin, 0, 20)) / 100;
             var best = new int[8];
             var amounts = new int[8];
             var trial = new int[8];
@@ -109,6 +111,9 @@ namespace Conquerors
                 }
                 if (a >= 0) { counts[a] = ca; counts[b] = cb; }
                 long power = this.minimum + excess;
+                if (power > Math.Max(ceiling, bestPower)) return;
+                if (margin > 0 && seeds.Count < 32 && power <= ceiling && used == this.seedOrder.Length)
+                    seeds.Add(((int[])trial.Clone(), (int[])counts.Clone()));
                 if (power > bestPower) return;
                 for (int k = 0; k < used; k++)
                 {
@@ -174,6 +179,7 @@ namespace Conquerors
                 if (best.SequenceEqual(basis)) break;
             }
 
+            if (margin > 0) this.Refine(best, amounts, Math.Max(ceiling, bestPower), seeds);
             var slots = best.Select((id, i) => id < 0 ? null : this.stacks[id] with { Count = amounts[i] }).ToArray();
             var deployed = slots.Select(Unit.From).ToArray();
             var score = CombatModel.Score(deployed, this.enemy);

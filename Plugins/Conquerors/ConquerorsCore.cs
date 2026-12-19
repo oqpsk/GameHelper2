@@ -17,6 +17,7 @@ namespace Conquerors
         public bool ShowMatchups = true;
         public PowerStrategy Strategy = PowerStrategy.Minimum;
         public int MarginPercent = 0;
+        public int ShiftMargin = 5;
     }
 
     /// <summary>Read-only formation suggestions while browsing Conquerors missions.</summary>
@@ -45,6 +46,7 @@ namespace Conquerors
             {
                 this.Settings = JsonConvert.DeserializeObject<ConquerorsSettings>(File.ReadAllText(this.SettingsPath)) ?? new();
                 if (!Enum.IsDefined(this.Settings.Strategy)) this.Settings.Strategy = PowerStrategy.Minimum;
+                this.Settings.ShiftMargin = Math.Clamp(this.Settings.ShiftMargin, 0, 20);
                 this.Settings.MarginPercent = Math.Clamp(this.Settings.MarginPercent, 0, 100);
             }
         }
@@ -111,7 +113,7 @@ namespace Conquerors
             // Moving a stack between the army and reserve must not change the search order.
             var stacks = current.Army.Concat(current.Reserves).Select(card => card.Stack).OfType<Stack>()
                 .OrderBy(s => s.Type.Id, StringComparer.Ordinal).ThenByDescending(s => s.Count).ToArray();
-            var options = (this.Settings.Strategy, this.Settings.MarginPercent);
+            var options = (this.Settings.Strategy, MarginPercent: this.Settings.Strategy == PowerStrategy.Shift ? this.Settings.ShiftMargin : this.Settings.MarginPercent);
             // Keep the recommendation stable while Shift transfers soldiers to reserves.
             // Only pure snapshot data crosses the thread boundary.
             if (options.Strategy == PowerStrategy.Shift && this.target.RequiredPower > 0)
@@ -136,7 +138,7 @@ namespace Conquerors
                     this.plannedOptions = options;
                     var snapshot = this.target;
                     this.EnsureNameGlyphs(snapshot);
-                    this.pending = Task.Run(() => FormationPlanner.Suggest(stacks, snapshot, PowerStrategy.Shift));
+                    this.pending = Task.Run(() => FormationPlanner.Suggest(stacks, snapshot, PowerStrategy.Shift, options.MarginPercent));
                 }
                 return;
             }

@@ -50,7 +50,7 @@ namespace Conquerors
         public static Plan Suggest(Stack[] roster, Enemy target, PowerStrategy strategy = PowerStrategy.Minimum, int margin = 0)
         {
             var planner = new FormationPlanner(roster, target);
-            if (strategy == PowerStrategy.Shift && target.RequiredPower > 0) return planner.ShiftPlan();
+            if (strategy == PowerStrategy.Shift && target.RequiredPower > 0) return planner.ShiftPlan(margin);
             if (strategy != PowerStrategy.Maximum && target.RequiredPower > 0)
                 return planner.BudgetPlan(strategy, margin);
             var order = Enumerable.Range(0, roster.Length).ToArray();

@@ -1,5 +1,5 @@
 {
-  "strategy.shift": "Shift (beta)",
+  "strategy.shift": "Shift (beta 2)",
   "shift.refresh": "Recalculate",
   "shift.tip": "Plan frozen. Shift + click to set counts. Recalculate after inventory changes.",
   "shift.busy": "Planning...",

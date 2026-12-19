@@ -25,10 +25,17 @@ namespace Conquerors
                 this.PluginText.T("strategy.minimum", "Minimum"),
                 this.PluginText.T("strategy.balanced", "Balanced"),
                 this.PluginText.T("strategy.maximum", "Maximum"),
-                this.PluginText.T("strategy.shift", "Shift (beta)")];
+                this.PluginText.T("strategy.shift", "Shift (beta 2)")];
             ImGui.SetNextItemWidth(ImGui.GetFontSize() * 10);
             if (ImGui.Combo(this.PluginText.Label("strategy.mode", "Strategy", "powerMode"), ref mode, choices, choices.Length))
                 this.Settings.Strategy = (PowerStrategy)mode;
+            if (this.Settings.Strategy == PowerStrategy.Shift)
+            {
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(ImGui.GetFontSize() * 8);
+                ImGui.SliderInt(this.PluginText.Label("strategy.margin", "Extra budget", "shiftMargin"),
+                    ref this.Settings.ShiftMargin, 0, 20, "%d%%", ImGuiSliderFlags.AlwaysClamp);
+            }
             if (this.Settings.Strategy == PowerStrategy.Balanced)
             {
                 ImGui.SameLine();
@@ -125,7 +132,7 @@ namespace Conquerors
                 {
                     ImGui.SameLine();
                     ImGui.TextColored(delta == 0 ? Green : Gold, $"(+{delta:N0} / {delta * 100.0 / target.RequiredPower:0.##}%)");
-                    if (this.plannedOptions.Strategy == PowerStrategy.Balanced &&
+                    if (this.plannedOptions.Strategy is PowerStrategy.Balanced or PowerStrategy.Shift &&
                         delta * 100 > (long)target.RequiredPower * this.plannedOptions.Margin)
                         ImGui.TextDisabled(this.PluginText.T("strategy.over", "No fit found within budget. Showing the closest qualifying army found."));
                 }

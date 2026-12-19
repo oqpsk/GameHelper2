@@ -103,4 +103,26 @@ Check(strong.Slots.OfType<Stack>().Single(s=>s.Type==counter.Type).Count>150,"co
 Check(FormationPlanner.Suggest(mixed,Target(1),PowerStrategy.Shift).Power==5, "tiny threshold");
 Check(FormationPlanner.Suggest(three,Target(10000),PowerStrategy.Shift).Power==5532, "inventory ceiling");
 Check(FormationPlanner.Suggest([],Target(100),PowerStrategy.Shift).Power==0, "empty shift");
+// Screenshot counts and total. Costs, traits and available cards are synthetic.
+var fort = Target(3529,4,3) with { Slots = [
+    Card(6,103),Card(6,81),Card(6,123),Card(7,157),
+    Card(6,97),Card(7,139,"Ranged"),Card(7,162,"Ranged"),Card(16,55,"Ranged")] };
+Check(fort.Power==6510 && new ConquerorsSettings().ShiftMargin==5,"fortress inputs");
+var clock = System.Diagnostics.Stopwatch.StartNew();
+var siegePlan = FormationPlanner.Suggest(mixed,fort,PowerStrategy.Shift,5);
+Console.WriteLine($"Fortress: {siegePlan.Power} in {clock.ElapsedMilliseconds}ms, {string.Join(" ",siegePlan.Slots.Select(s=>s?.Count ?? 0))}");
+Check(siegePlan.Slots[6]==null && siegePlan.Power is >=3529 and <=3705,"fortress budget");
+Check(siegePlan.Slots.Take(4).All(x=>x?.Type.BackLine!=true),"rear protected");
+Check(siegePlan.Slots.SequenceEqual(FormationPlanner.Suggest(mixed,fort,PowerStrategy.Shift,5).Slots),"repeatability");
+foreach (var column in new int?[]{null,2,3})
+foreach (var need in new[]{1,37,3529,5300,50000})
+{
+    var mission = Target(need,4,column);
+    var plan = FormationPlanner.Suggest(mixed,mission,PowerStrategy.Shift,5);
+    var baseline = FormationPlanner.Suggest(mixed,mission,PowerStrategy.Shift,0);
+    Check(plan.Power>=Math.Min(need,baseline.Power) && plan.Power<=Math.Max(need*105/100,baseline.Power),"margin limits");
+    Check(plan.Slots.Where((s,i)=>s!=null && !mission.Layout.CanPlace(i)).Count()==0,"no blocked slot");
+    Check(plan.Slots.OfType<Stack>().All(s=>s.Count>0 && s.Count<=mixed.Single(c=>c.Type==s.Type).Count),"split caps");
+    Check(plan.Slots.OfType<Stack>().Select(s=>s.Type).Distinct().Count()==plan.Slots.OfType<Stack>().Count(),"no duplicated card");
+}
 Console.WriteLine($"Passed {checks} Conquerors checks.");
