@@ -24,7 +24,8 @@ namespace Conquerors
             string[] choices = [
                 this.PluginText.T("strategy.minimum", "Minimum"),
                 this.PluginText.T("strategy.balanced", "Balanced"),
-                this.PluginText.T("strategy.maximum", "Maximum")];
+                this.PluginText.T("strategy.maximum", "Maximum"),
+                this.PluginText.T("strategy.shift", "Shift (beta)")];
             ImGui.SetNextItemWidth(ImGui.GetFontSize() * 10);
             if (ImGui.Combo(this.PluginText.Label("strategy.mode", "Strategy", "powerMode"), ref mode, choices, choices.Length))
                 this.Settings.Strategy = (PowerStrategy)mode;
@@ -49,9 +50,29 @@ namespace Conquerors
             try
             {
                 if (!open) return;
-                if (this.target == null || this.plan == null)
+                if (this.target == null)
                 {
                     ImGui.TextWrapped(this.PluginText.T("hint.battle", "Select a battle on the world map to see a suggested army."));
+                    return;
+                }
+
+                this.DrawStrategy();
+                if (this.Settings.Strategy == PowerStrategy.Shift && this.target.RequiredPower > 0)
+                {
+                    if (ImGui.SmallButton(this.PluginText.T("shift.refresh", "Recalculate") + "##shift"))
+                    {
+                        this.plan = null;
+                        this.pending = null;
+                        this.shiftFailed = false;
+                        this.UpdatePlan(current);
+                    }
+                    ImGui.SameLine();
+                    ImGui.TextWrapped(this.PluginText.T("shift.tip", "Plan frozen. Shift + click to set counts. Recalculate after inventory changes."));
+                }
+                if (this.plan == null || this.plannedOptions.Strategy != this.Settings.Strategy)
+                {
+                    ImGui.TextWrapped(this.shiftFailed ? this.PluginText.T("shift.error", "Calculation failed. Retry or change strategy.") :
+                        this.PluginText.T("shift.busy", "Planning..."));
                     return;
                 }
 
@@ -61,6 +82,7 @@ namespace Conquerors
                 {
                     this.pinned = !this.pinned;
                     this.UpdatePlan(current);
+                    if (this.plan == null) return;
                 }
 
                 var target = this.target;
@@ -75,7 +97,6 @@ namespace Conquerors
                 }
 
                 var layout = target.Layout;
-                this.DrawStrategy();
                 this.DrawFormation("enemy", target.Slots, null, layout);
                 ImGui.TextUnformatted(this.PluginText.F("summary.grid", "Formation 2 × {0}", layout.Columns));
                 if (layout.SiegeColumn is int column)
@@ -193,7 +214,12 @@ namespace Conquerors
                 }
                 var placed = card.Stack == desired;
                 draw.AddRect(box.Min, box.Max, Color(placed ? Green : Gold), 2f, ImDrawFlags.None, 2.5f);
-                if (!placed) Badge(draw, box, desired.Type.Name, Gold, false);
+                if (!placed)
+                {
+                    var label = this.plannedOptions.Strategy != PowerStrategy.Shift ? desired.Type.Name :
+                        card.Stack?.Type.Id == desired.Type.Id ? $"Shift ×{desired.Count}" : $"{desired.Type.Name} ×{desired.Count}";
+                    Badge(draw, box, label, Gold, false);
+                }
                 else if (this.Settings.ShowMatchups) PowerBadge(draw, box, plan, desired);
             }
 
@@ -205,7 +231,10 @@ namespace Conquerors
                 if (card.Stack is not { } stack || box.Max.Y <= clip.Min.Y || box.Min.Y >= clip.Max.Y) continue;
                 if (this.Settings.ShowMatchups) PowerBadge(draw, box, plan, stack);
 
-                var slot = Array.IndexOf(plan.Slots, stack);
+                var slot = this.plannedOptions.Strategy == PowerStrategy.Shift
+                    ? Array.FindIndex(plan.Slots, s => s != null && s.Type.Id == stack.Type.Id && s.Count <= stack.Count &&
+                        !current.Army.Any(c => c.Stack == s))
+                    : Array.IndexOf(plan.Slots, stack);
                 if (slot < 0) continue;
                 draw.AddRect(box.Min, box.Max, Color(Gold), 2f, ImDrawFlags.None, 2.5f);
                 Badge(draw, box, $"{this.Row(slot < 4)} {slot % 4 + 1}", Gold, true);

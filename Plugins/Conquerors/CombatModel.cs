@@ -230,7 +230,7 @@ namespace Conquerors
             }
         }
 
-        public static double Score(ReadOnlySpan<Unit> army, ReadOnlySpan<Unit> enemy)
+        public static double Score(ReadOnlySpan<Unit> army, ReadOnlySpan<Unit> enemy, Span<double> efficiency = default)
         {
             Span<Unit> ours = stackalloc Unit[8];
             Span<Unit> theirs = stackalloc Unit[8];
@@ -259,7 +259,9 @@ namespace Conquerors
                 var position = (i >= 4) == back ? 1 : back ? 0.68 : 0.55;
                 var attack = targets > 0 ? dealt / targets : 1;
                 var incomingDamage = threats > 0 ? taken / threats : 1;
-                score += unit.Power * position * Math.Sqrt(unit.Attack * unit.Health * attack / Math.Max(0.1, incomingDamage));
+                var factor = position * Math.Sqrt(unit.Attack * unit.Health * attack / Math.Max(0.1, incomingDamage));
+                if (!efficiency.IsEmpty) efficiency[i] = factor;
+                score += unit.Power * factor;
             }
 
             return score;

@@ -1,4 +1,9 @@
 {
+  "strategy.shift": "Shift (beta)",
+  "shift.refresh": "Recalculate",
+  "shift.tip": "Plan frozen. Shift + click to set counts. Recalculate after inventory changes.",
+  "shift.busy": "Planning...",
+  "shift.error": "Calculation failed. Retry or change strategy.",
   "strategy.front": "Rear full. Front-row ranged troops needed for this power target.",
   "strategy.minimum": "Minimum",
   "strategy.balanced": "Balanced",

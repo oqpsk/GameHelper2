@@ -73,4 +73,34 @@ for (int n=0;n<240;n++)
 var reserves = Enumerable.Range(0, 256).Select(i => Make(3000 + i * 2, i % 3 == 0 ? "Ranged" : "Melee")).ToArray();
 var large = FormationPlanner.Suggest(reserves, Target(17001, 4, 3));
 Check(large.Power >= 17001 && large.Slots[6] == null && (large.Limited || large.Power == 17002), "bounded large roster");
+static Stack Card(int power,int count,string trait = "Melee") => Make(power,trait) with { Count = count };
+var three = new[] { Card(12,275), Card(9,154), Card(6,141) };
+var tuned = FormationPlanner.Suggest(three, Target(5324), PowerStrategy.Shift);
+Console.WriteLine($"Shift sample: {tuned.Power} ({string.Join(", ",tuned.Slots.OfType<Stack>().Select(s=>$"{s.Count}x{s.Type.Power}"))})");
+Check(tuned.Power == 5325, "integer rounding");
+var mixed = three.Concat(new[] { Card(7,220), Card(5,300,"Ranged"), Card(6,250,"ThrownWeapon"),
+    Card(7,250,"Ranged"), Card(8,210,"Ranged") }).ToArray();
+foreach (var siege in new int?[] { null, 2, 3 })
+{
+    var target = Target(5324,4,siege);
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    var shift = FormationPlanner.Suggest(mixed,target,PowerStrategy.Shift);
+    Console.WriteLine($"Siege {siege ?? 0}, {shift.Power}, {watch.ElapsedMilliseconds}ms, {string.Join(" ",shift.Slots.Select(s=>s?.Count ?? 0))}");
+    Check(shift.Power == 5324 && shift.Slots.OfType<Stack>().Count() == (siege == null ? 8 : 7), "full split grid");
+    Check(shift.Slots.Take(4).All(s=>s?.Type.BackLine == false), "front protected");
+    Check(shift.Slots.Skip(4).All(s=>s==null || s.Type.BackLine), "rear roles");
+    Check(shift.Slots.Where((s,i)=>!target.Layout.CanPlace(i) && s!=null).Count()==0,"reserved slot");
+    Check(shift.Slots.OfType<Stack>().All(s=>s.Count>0 && s.Count<=mixed.Single(c=>c.Type==s.Type).Count),"inventory");
+}
+var boost = new Stack(new Troop("boost","boost",5,new(){"Ranged","BuffsAllies"}),500);
+var synergy = FormationPlanner.Suggest([Card(5,500),Card(5,500),boost], Target(1500,2),PowerStrategy.Shift);
+int buffSlot = Array.FindIndex(synergy.Slots,s=>s?.Type==boost.Type);
+Check(buffSlot>=4 && synergy.Slots[buffSlot-4]?.Count>synergy.Slots[(buffSlot-4)^1]?.Count, "buffed lane gets more troops");
+var counter = new Stack(new Troop("counter","counter",5,new(){"Melee","EffectiveBeasts"}),500);
+var beasts = Target(1500,2) with { Slots = [Make(100,"Beast"),null,null,null,null,null,null,null] };
+var strong = FormationPlanner.Suggest([Card(5,500),counter],beasts,PowerStrategy.Shift);
+Check(strong.Slots.OfType<Stack>().Single(s=>s.Type==counter.Type).Count>150,"counter gets more troops");
+Check(FormationPlanner.Suggest(mixed,Target(1),PowerStrategy.Shift).Power==5, "tiny threshold");
+Check(FormationPlanner.Suggest(three,Target(10000),PowerStrategy.Shift).Power==5532, "inventory ceiling");
+Check(FormationPlanner.Suggest([],Target(100),PowerStrategy.Shift).Power==0, "empty shift");
 Console.WriteLine($"Passed {checks} Conquerors checks.");

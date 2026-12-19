@@ -1,4 +1,9 @@
 {
+  "strategy.shift": "Shift 配兵（测试）",
+  "shift.refresh": "重新计算",
+  "shift.tip": "方案已固定。Shift 点击调整人数，库存变化后请重新计算。",
+  "shift.busy": "正在配兵…",
+  "shift.error": "计算失败，请重试或切换策略。",
   "strategy.front": "后排已满，达到目标战力需要远程兵站前排。",
   "strategy.minimum": "最低战力",
   "strategy.balanced": "均衡",

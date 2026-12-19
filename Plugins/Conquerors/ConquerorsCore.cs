@@ -31,6 +31,9 @@ namespace Conquerors
         private Enemy? target;
         private bool pinned;
         private Plan? plan;
+        private bool fullRoster;
+        private Task<Plan>? pending;
+        private bool shiftFailed;
         private (PowerStrategy Strategy, int Margin) plannedOptions;
         private Stack[] roster = [];
         private (string Path, int Size)? expandedFont;
@@ -86,6 +89,8 @@ namespace Conquerors
             this.battle = null;
             this.target = null;
             this.plan = null;
+            this.pending = null;
+            this.shiftFailed = this.fullRoster = false;
             this.roster = [];
             this.nextRead = 0;
         }
@@ -98,6 +103,8 @@ namespace Conquerors
             {
                 this.target = enemy;
                 this.plan = null;
+                this.pending = null;
+                this.shiftFailed = this.fullRoster = false;
             }
 
             if (this.target == null) return;
@@ -105,6 +112,35 @@ namespace Conquerors
             var stacks = current.Army.Concat(current.Reserves).Select(card => card.Stack).OfType<Stack>()
                 .OrderBy(s => s.Type.Id, StringComparer.Ordinal).ThenByDescending(s => s.Count).ToArray();
             var options = (this.Settings.Strategy, this.Settings.MarginPercent);
+            // Keep the recommendation stable while Shift transfers soldiers to reserves.
+            // Only pure snapshot data crosses the thread boundary.
+            if (options.Strategy == PowerStrategy.Shift && this.target.RequiredPower > 0)
+            {
+                if (this.plannedOptions != options || (!this.fullRoster && current.RosterLoaded) ||
+                    (this.roster.Length == 0 && stacks.Length != 0))
+                {
+                    this.pending = null;
+                    this.plan = null;
+                    this.shiftFailed = false;
+                }
+                if (this.pending is { IsCompleted: true } job)
+                {
+                    this.pending = null;
+                    if (job.IsCompletedSuccessfully) this.plan = job.Result;
+                    else { _ = job.Exception; this.shiftFailed = true; }
+                }
+                if (this.plan == null && this.pending == null && !this.shiftFailed)
+                {
+                    this.roster = stacks;
+                    this.fullRoster = current.RosterLoaded;
+                    this.plannedOptions = options;
+                    var snapshot = this.target;
+                    this.EnsureNameGlyphs(snapshot);
+                    this.pending = Task.Run(() => FormationPlanner.Suggest(stacks, snapshot, PowerStrategy.Shift));
+                }
+                return;
+            }
+            this.pending = null;
             if (this.plan == null || this.plannedOptions != options || !this.roster.SequenceEqual(stacks))
             {
                 this.roster = stacks;

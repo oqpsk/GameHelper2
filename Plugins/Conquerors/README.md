@@ -28,6 +28,12 @@ All modes reserve siege slots and keep ranged and thrown troops in the back.
 If the threshold cannot be met that way, the planner allows the fewest necessary
 ranged stacks in front. If even the strongest army falls short, it shows the deficit.
 
+* **Shift (beta)** recommends counts per card. Select the battle, open your full army, then
+  Shift-click each card to set its displayed count. Recalculate after inventory changes.
+  The plan stays fixed during transfers. The background search prefers a low qualifying total,
+  then ranks formations by the sum of matchup efficiency times square root of deployed power
+  per slot. This heuristic favors spreading power and uses the existing adjacency bonuses.
+  Each card can supply one slot. Neither the exact minimum nor victory is guaranteed.
 * **Minimum** (default) minimizes qualifying base power using whole stacks and optional empty slots.
 * **Balanced** favors the combat score up to the required power plus the selected percentage (0–100%).
   If no combination fits, it shows the closest qualifying total found and a warning.

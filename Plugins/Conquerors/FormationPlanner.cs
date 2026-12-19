@@ -4,7 +4,7 @@
 
 namespace Conquerors
 {
-    public enum PowerStrategy { Minimum, Balanced, Maximum }
+    public enum PowerStrategy { Minimum, Balanced, Maximum, Shift }
 
     internal sealed record Plan(Stack?[] Slots, Dictionary<Stack, double> EffectivePower, bool Limited = false)
     {
@@ -50,6 +50,7 @@ namespace Conquerors
         public static Plan Suggest(Stack[] roster, Enemy target, PowerStrategy strategy = PowerStrategy.Minimum, int margin = 0)
         {
             var planner = new FormationPlanner(roster, target);
+            if (strategy == PowerStrategy.Shift && target.RequiredPower > 0) return planner.ShiftPlan();
             if (strategy != PowerStrategy.Maximum && target.RequiredPower > 0)
                 return planner.BudgetPlan(strategy, margin);
             var order = Enumerable.Range(0, roster.Length).ToArray();
