@@ -15,6 +15,8 @@ namespace Conquerors
     {
         public bool AnnotateCards = true;
         public bool ShowMatchups = true;
+        public PowerStrategy Strategy = PowerStrategy.Minimum;
+        public int MarginPercent = 0;
     }
 
     /// <summary>Read-only formation suggestions while browsing Conquerors missions.</summary>
@@ -29,6 +31,7 @@ namespace Conquerors
         private Enemy? target;
         private bool pinned;
         private Plan? plan;
+        private (PowerStrategy Strategy, int Margin) plannedOptions;
         private Stack[] roster = [];
         private (string Path, int Size)? expandedFont;
 
@@ -38,6 +41,8 @@ namespace Conquerors
             if (File.Exists(this.SettingsPath))
             {
                 this.Settings = JsonConvert.DeserializeObject<ConquerorsSettings>(File.ReadAllText(this.SettingsPath)) ?? new();
+                if (!Enum.IsDefined(this.Settings.Strategy)) this.Settings.Strategy = PowerStrategy.Minimum;
+                this.Settings.MarginPercent = Math.Clamp(this.Settings.MarginPercent, 0, 100);
             }
         }
 
@@ -51,6 +56,9 @@ namespace Conquerors
 
         public override void DrawSettings()
         {
+            this.DrawStrategy();
+            ImGui.TextWrapped(this.PluginText.T("strategy.help",
+                "Minimum uses the least qualifying power. Balanced favors combat within the extra budget. Maximum favors combat without a cap. Ranged troops stay behind unless needed to qualify."));
             ImGui.TextWrapped(this.PluginText.T("settings.help",
                 "Select a battle on the world map, then open your army. Lock the enemy to keep planning against it while browsing other missions."));
             ImGui.Checkbox(this.PluginText.Label("settings.cards", "Mark army and reserve cards", "cards"),
@@ -96,10 +104,12 @@ namespace Conquerors
             // Moving a stack between the army and reserve must not change the search order.
             var stacks = current.Army.Concat(current.Reserves).Select(card => card.Stack).OfType<Stack>()
                 .OrderBy(s => s.Type.Id, StringComparer.Ordinal).ThenByDescending(s => s.Count).ToArray();
-            if (this.plan == null || !this.roster.SequenceEqual(stacks))
+            var options = (this.Settings.Strategy, this.Settings.MarginPercent);
+            if (this.plan == null || this.plannedOptions != options || !this.roster.SequenceEqual(stacks))
             {
                 this.roster = stacks;
-                this.plan = FormationPlanner.Suggest(stacks, this.target);
+                this.plan = FormationPlanner.Suggest(stacks, this.target, options.Strategy, options.MarginPercent);
+                this.plannedOptions = options;
                 this.EnsureNameGlyphs(this.target);
             }
         }

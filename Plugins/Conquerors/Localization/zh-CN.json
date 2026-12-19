@@ -1,0 +1,13 @@
+{
+  "strategy.front": "后排已满，达到目标战力需要远程兵站前排。",
+  "strategy.minimum": "最低战力",
+  "strategy.balanced": "均衡",
+  "strategy.maximum": "最大战力",
+  "strategy.mode": "配兵策略",
+  "strategy.margin": "额外战力上限",
+  "strategy.help": "最低战力优先贴近准入门槛。均衡在额外战力上限内优化阵容。最大战力不设上限。除非达标所需，远程和投掷兵留在后排。",
+  "strategy.unknown": "未读到门槛，暂用最大战力。",
+  "strategy.short": "还差 {0:N0} 战力",
+  "strategy.over": "预算内没有找到达标方案，已显示找到的最低达标战力。",
+  "strategy.limited": "已达到搜索上限，可能还有更低的达标组合。"
+}

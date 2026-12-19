@@ -21,7 +21,9 @@ if ! gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft-s
     gh release create "$tag" --draft --verify-tag --title "GameHelper2 $tag (Windows x64)" \
         --notes "Unofficial controller build based on [Gordin/GameHelper2 $TAG](https://github.com/Gordin/GameHelper2/releases/tag/$TAG) ($UPSTREAM_SHA).
 
-Full Release build and synthetic map tests passed. In-game controller behavior has not been verified for this release.
+Conquerors now defaults to Minimum power. Balanced allows extra power, and Maximum prioritizes combat. Ranged stacks stay in back unless the entry requirement forces them forward.
+
+Full Release build and synthetic map and army tests passed. In-game behavior has not been verified for this release.
 Extract the ZIP to a new folder and start GameHelper/Launcher.exe. Requires .NET 10 Desktop Runtime x64.
 
 [Build log](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"

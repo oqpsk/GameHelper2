@@ -4,19 +4,24 @@
 
 namespace Conquerors
 {
-    internal sealed record Plan(Stack?[] Slots, Dictionary<Stack, double> EffectivePower)
+    public enum PowerStrategy { Minimum, Balanced, Maximum }
+
+    internal sealed record Plan(Stack?[] Slots, Dictionary<Stack, double> EffectivePower, bool Limited = false)
     {
-        public int Power => this.Slots.Sum(s => s?.Power ?? 0);
+        public long Power => this.Slots.Sum(s => (long)(s?.Power ?? 0));
     }
 
     /// <summary>Search whole formations so a support troop gets credit for its effects on other slots.</summary>
-    internal sealed class FormationPlanner
+    internal sealed partial class FormationPlanner
     {
         private readonly Stack[] stacks;
         private readonly Unit[] troops;
         private readonly Unit[] enemy;
         private readonly int[] availableSlots;
-        private readonly int minimum;
+        private readonly long minimum;
+        private readonly int rangedLimit;
+        private readonly int[] seedOrder = [];
+        private long maximum = long.MaxValue;
 
         private FormationPlanner(Stack[] roster, Enemy target)
         {
@@ -24,19 +29,38 @@ namespace Conquerors
             this.troops = this.stacks.Select(Unit.From).ToArray();
             this.enemy = target.Slots.Select(Unit.From).ToArray();
             this.availableSlots = Enumerable.Range(0, 8).Where(target.Layout.CanPlace).ToArray();
-            this.minimum = Math.Min(target.RequiredPower, this.stacks.Take(this.availableSlots.Length).Sum(s => s.Power));
+            this.minimum = Math.Min(target.RequiredPower, this.stacks.Take(this.availableSlots.Length).Sum(s => (long)s.Power));
+            // Find the smallest number of exposed ranged stacks needed to qualify.
+            // The strongest legal prefix is the maximum attainable for each ranged cap.
+            var rear = this.availableSlots.Count(i => i >= 4);
+            for (var cap = rear; cap <= this.availableSlots.Length; cap++)
+            {
+                var ranged = 0;
+                this.seedOrder = Enumerable.Range(0, this.stacks.Length)
+                    .Where(i => !this.stacks[i].Type.BackLine || ++ranged <= cap)
+                    .Take(this.availableSlots.Length).ToArray();
+                if (this.seedOrder.Sum(i => (long)this.stacks[i].Power) >= this.minimum)
+                {
+                    this.rangedLimit = cap;
+                    break;
+                }
+            }
         }
 
-        public static Plan Suggest(Stack[] roster, Enemy target)
+        public static Plan Suggest(Stack[] roster, Enemy target, PowerStrategy strategy = PowerStrategy.Minimum, int margin = 0)
         {
             var planner = new FormationPlanner(roster, target);
+            if (strategy != PowerStrategy.Maximum && target.RequiredPower > 0)
+                return planner.BudgetPlan(strategy, margin);
             var order = Enumerable.Range(0, roster.Length).ToArray();
-            var best = planner.Search(order, out var score);
+            var best = planner.Search(planner.seedOrder, out var score);
             // A lone vampire can be a poor substitution even when several together win.
             if (order.Count(i => planner.troops[i].Has(Trait.Vampiric)) >= 2 &&
                 order.Skip(planner.availableSlots.Length).Any(i => planner.troops[i].Has(Trait.Vampiric)))
             {
-                var cluster = order.OrderByDescending(i => planner.troops[i].Has(Trait.Vampiric)).ToArray();
+                var ranged = 0;
+                var cluster = order.OrderByDescending(i => planner.troops[i].Has(Trait.Vampiric))
+                    .Where(i => !planner.stacks[i].Type.BackLine || ++ranged <= planner.rangedLimit).ToArray();
                 var alternative = planner.Search(cluster, out var otherScore);
                 if (otherScore > score) best = alternative;
             }
@@ -48,27 +72,56 @@ namespace Conquerors
         private double Score(ReadOnlySpan<int> slots, bool requirePower = true)
         {
             Span<Unit> army = stackalloc Unit[8];
-            var power = 0;
+            long power = 0;
+            bool rangedFront = false, backAvailable = false;
+            int rangedCount = 0;
             for (var i = 0; i < 8; i++)
             {
                 army[i] = slots[i] < 0 ? default : this.troops[slots[i]];
                 power += army[i].Power;
             }
 
-            return requirePower && power < this.minimum ? double.NegativeInfinity : CombatModel.Score(army, this.enemy);
+            if (requirePower)
+            {
+                if (power < this.minimum || power > this.maximum) return double.NegativeInfinity;
+                foreach (var i in this.availableSlots)
+                {
+                    var ranged = slots[i] >= 0 && this.stacks[slots[i]].Type.BackLine;
+                    if (ranged) rangedCount++;
+                    rangedFront |= i < 4 && ranged;
+                    backAvailable |= i >= 4 && !ranged;
+                }
+                if (rangedCount > this.rangedLimit || (rangedFront && backAvailable)) return double.NegativeInfinity;
+            }
+            return CombatModel.Score(army, this.enemy);
+        }
+
+        private void Place(ReadOnlySpan<int> order, Span<int> slots)
+        {
+            slots.Fill(-1);
+            foreach (var id in order)
+            {
+                var back = this.stacks[id].Type.BackLine;
+                var slot = -1;
+                foreach (var i in this.availableSlots)
+                {
+                    if (slots[i] >= 0) continue;
+                    if (slot < 0) slot = i;
+                    if ((i >= 4) == back) { slot = i; break; }
+                }
+                if (slot >= 0) slots[slot] = id;
+            }
         }
 
         private int[] Search(int[] order, out double score)
         {
             var slots = new int[8];
-            Array.Fill(slots, -1);
-            foreach (var id in order.Take(this.availableSlots.Length))
-            {
-                var back = this.stacks[id].Type.BackLine;
-                var slot = this.availableSlots.FirstOrDefault(i => slots[i] < 0 && (i >= 4) == back, -1);
-                slots[slot >= 0 ? slot : this.availableSlots.First(i => slots[i] < 0)] = id;
-            }
+            this.Place(order.AsSpan(0, Math.Min(order.Length, this.availableSlots.Length)), slots);
+            return this.Improve(slots, out score);
+        }
 
+        private int[] Improve(int[] slots, out double score)
+        {
             score = this.Score(slots);
             if (double.IsNegativeInfinity(score)) return slots;
             Span<int> best = stackalloc int[8];
@@ -79,6 +132,12 @@ namespace Conquerors
                 foreach (var i in this.availableSlots)
                 {
                     var previous = slots[i];
+                    if (this.maximum != long.MaxValue && previous >= 0)
+                    {
+                        slots[i] = -1;
+                        this.Consider(slots, best, ref score);
+                        slots[i] = previous;
+                    }
                     foreach (var j in this.availableSlots)
                     {
                         if (j <= i) continue;
@@ -89,7 +148,7 @@ namespace Conquerors
                         (slots[i], slots[j]) = (slots[j], slots[i]);
                     }
 
-                    for (var id = 0; id < order.Length; id++)
+                    for (var id = 0; id < this.stacks.Length; id++)
                     {
                         if (Array.IndexOf(slots, id) >= 0) continue;
                         slots[i] = id;

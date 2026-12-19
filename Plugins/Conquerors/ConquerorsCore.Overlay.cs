@@ -18,6 +18,25 @@ namespace Conquerors
 
         private string Row(bool front) => front ? this.PluginText.T("row.front", "Front") : this.PluginText.T("row.back", "Back");
 
+        private void DrawStrategy()
+        {
+            var mode = (int)this.Settings.Strategy;
+            string[] choices = [
+                this.PluginText.T("strategy.minimum", "Minimum"),
+                this.PluginText.T("strategy.balanced", "Balanced"),
+                this.PluginText.T("strategy.maximum", "Maximum")];
+            ImGui.SetNextItemWidth(ImGui.GetFontSize() * 10);
+            if (ImGui.Combo(this.PluginText.Label("strategy.mode", "Strategy", "powerMode"), ref mode, choices, choices.Length))
+                this.Settings.Strategy = (PowerStrategy)mode;
+            if (this.Settings.Strategy == PowerStrategy.Balanced)
+            {
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(ImGui.GetFontSize() * 10);
+                ImGui.SliderInt(this.PluginText.Label("strategy.margin", "Extra budget", "powerMargin"),
+                    ref this.Settings.MarginPercent, 0, 100, "%d%%", ImGuiSliderFlags.AlwaysClamp);
+            }
+        }
+
         private void DrawSummary(Battle current)
         {
             var font = ImGui.GetFontSize();
@@ -56,6 +75,7 @@ namespace Conquerors
                 }
 
                 var layout = target.Layout;
+                this.DrawStrategy();
                 this.DrawFormation("enemy", target.Slots, null, layout);
                 ImGui.TextUnformatted(this.PluginText.F("summary.grid", "Formation 2 × {0}", layout.Columns));
                 if (layout.SiegeColumn is int column)
@@ -64,7 +84,7 @@ namespace Conquerors
                     ImGui.TextColored(Gold, this.PluginText.F("summary.siege", "Back {0} reserved for siege", column));
                 }
 
-                var actual = current.Army.Where((_, i) => layout.CanPlace(i)).Sum(card => card.Stack?.Power ?? 0);
+                var actual = current.Army.Where((_, i) => layout.CanPlace(i)).Sum(card => (long)(card.Stack?.Power ?? 0));
                 ImGui.TextUnformatted(this.PluginText.F("summary.usable", "Usable power {0:N0}", actual));
                 if (target.RequiredPower > 0)
                 {
@@ -75,6 +95,23 @@ namespace Conquerors
 
                 ImGui.SameLine();
                 ImGui.TextColored(Gold, this.PluginText.F("summary.suggested", "Suggested {0:N0}", plan.Power));
+                var delta = plan.Power - target.RequiredPower;
+                if (target.RequiredPower <= 0)
+                    ImGui.TextDisabled(this.PluginText.T("strategy.unknown", "No power threshold available. Using Maximum."));
+                else if (delta < 0)
+                    ImGui.TextColored(Red, this.PluginText.F("strategy.short", "Short by {0:N0} power", -delta));
+                else
+                {
+                    ImGui.SameLine();
+                    ImGui.TextColored(delta == 0 ? Green : Gold, $"(+{delta:N0} / {delta * 100.0 / target.RequiredPower:0.##}%)");
+                    if (this.plannedOptions.Strategy == PowerStrategy.Balanced &&
+                        delta * 100 > (long)target.RequiredPower * this.plannedOptions.Margin)
+                        ImGui.TextDisabled(this.PluginText.T("strategy.over", "No fit found within budget. Showing the closest qualifying army found."));
+                }
+                if (plan.Limited)
+                    ImGui.TextDisabled(this.PluginText.T("strategy.limited", "Search limit reached. A lower qualifying total may exist."));
+                if (plan.Slots.Take(4).Any(s => s?.Type.BackLine == true))
+                    ImGui.TextColored(Gold, this.PluginText.T("strategy.front", "Rear full. Front-row ranged troops needed for this power target."));
                 this.DrawFormation("suggested", plan.Slots, current.Army, layout);
                 if (!current.RosterLoaded)
                 {

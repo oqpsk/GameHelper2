@@ -21,6 +21,22 @@ contribute to usable power. Troops currently in those slots remain candidates
 for other positions. The world map does not show whether you have placed
 the siege card on the Battlefield.
 
+## Strategy
+
+Choose a strategy in the planner or plugin settings. The selection persists with the plugin settings.
+All modes reserve siege slots and keep ranged and thrown troops in the back.
+If the threshold cannot be met that way, the planner allows the fewest necessary
+ranged stacks in front. If even the strongest army falls short, it shows the deficit.
+
+* **Minimum** (default) minimizes qualifying base power using whole stacks and optional empty slots.
+* **Balanced** favors the combat score up to the required power plus the selected percentage (0–100%).
+  If no combination fits, it shows the closest qualifying total found and a warning.
+* **Maximum** favors the combat score with no budget. This also applies when the threshold is unavailable.
+
+The minimum search prunes unreachable totals and repeated states. An exceptionally large
+search can hit the work limit. A warning then indicates that the displayed total may be improved.
+Combat ranking and placement use bounded search. No mode guarantees a win.
+
 ## Estimates
 
 Reserve cards and correctly placed troops show two numbers in the top left.
@@ -40,7 +56,7 @@ Several stacks can benefit from the same bonus, so adding their numbers
 can count that bonus twice. Usable, required and suggested army power
 still use the game's base values.
 
-The planner starts with the strongest stacks by power and tries swaps,
+Maximum starts with the strongest eligible stacks by power and tries swaps,
 substitutions and gaps for Unleashed. It also tries grouping Vampiric stacks.
 It preserves the required power when attainable. The search is bounded and
 can miss combinations. Moving cards between army and reserve keeps the same

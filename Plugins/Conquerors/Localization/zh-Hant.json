@@ -1,0 +1,13 @@
+{
+  "strategy.front": "後排已滿，達到目標戰力需要遠程兵站前排。",
+  "strategy.minimum": "最低戰力",
+  "strategy.balanced": "均衡",
+  "strategy.maximum": "最大戰力",
+  "strategy.mode": "配兵策略",
+  "strategy.margin": "額外戰力上限",
+  "strategy.help": "最低戰力優先貼近准入門檻。均衡在額外戰力上限內優化陣容。最大戰力不設上限。除非達標所需，遠程和投擲兵留在後排。",
+  "strategy.unknown": "未讀到門檻，暫用最大戰力。",
+  "strategy.short": "還差 {0:N0} 戰力",
+  "strategy.over": "預算內沒有找到達標方案，已顯示找到的最低達標戰力。",
+  "strategy.limited": "已達到搜尋上限，可能還有更低的達標組合。"
+}
