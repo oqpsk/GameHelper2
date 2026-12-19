@@ -297,6 +297,27 @@ namespace Conquerors
             return MakeEnemy(cards, name, required, layout, shown);
         }
 
+        // In endgame the optional resource cost sits to the left of the fist.
+        // Compare label positions, never amounts. Ties follow the UI child order.
+        private static int EndgamePower(UiElementBase? row)
+        {
+            if (row is not { IsVisible: true }) return 0;
+            int result = 0;
+            float rightmost = float.NegativeInfinity;
+            for (int i = 0; i < row.TotalChildrens; i++)
+            {
+                if (row[i] is not { IsVisible: true } entry ||
+                    entry[1] is not { IsVisible: true } label) continue;
+                int value = Number(label);
+                if (value <= 0) continue;
+                float x = label.Position.X;
+                if (x < rightmost) continue;
+                rightmost = x;
+                result = value;
+            }
+            return result;
+        }
+
         // Endgame uses the map device's detail panel rather than the campaign popup.
         // Ignore hidden detail cards left over from a previous selection.
         private Enemy? ReadEndgameEnemy(UiElementBase? details, UiElementBase? mission)
@@ -309,7 +330,7 @@ namespace Conquerors
             if (shown <= 0 || this.ReadCards(grid) is not { } cards) return null;
             var name = UiElementBase.ReadLabelText(panel[0]?.Address ?? 0);
             var requirements = body[3];
-            var required = requirements?[2]?[0]?[1] is { IsVisible: true } power ? Number(power) : 0;
+            var required = EndgamePower(requirements?[2]);
             // The siege item occupies a separate requirement line above the power threshold.
             var siege = cards.Length == 8 && requirements?[1]?[0]?[1] is { IsVisible: true } item &&
                 UiElementBase.ReadLabelText(item.Address).Length > 0;

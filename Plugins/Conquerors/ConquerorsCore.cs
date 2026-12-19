@@ -30,6 +30,9 @@ namespace Conquerors
         private long nextRead;
         private Battle? battle;
         private Enemy? target;
+        private Enemy? observed;
+        private int manualPower;
+        private int inputPower;
         private bool pinned;
         private Plan? plan;
         private bool fullRoster;
@@ -89,7 +92,8 @@ namespace Conquerors
             this.mapAddress = this.playerAddress = 0;
             this.pinned = false;
             this.battle = null;
-            this.target = null;
+            this.target = this.observed = null;
+            this.manualPower = this.inputPower = 0;
             this.plan = null;
             this.pending = null;
             this.shiftFailed = this.fullRoster = false;
@@ -99,14 +103,24 @@ namespace Conquerors
 
         private void UpdatePlan(Battle current)
         {
-            if (!this.pinned && current.Enemy is { } enemy &&
-                (this.target?.Name != enemy.Name || !this.target.Slots.SequenceEqual(enemy.Slots) ||
-                 this.target.RequiredPower != enemy.RequiredPower || this.target.Layout != enemy.Layout))
+            if (!this.pinned && current.Enemy is { } enemy)
             {
-                this.target = enemy;
-                this.plan = null;
-                this.pending = null;
-                this.shiftFailed = this.fullRoster = false;
+                if (this.observed?.Name != enemy.Name || !this.observed.Slots.SequenceEqual(enemy.Slots) ||
+                    this.observed.Layout != enemy.Layout)
+                    this.manualPower = this.inputPower = 0;
+                this.observed = enemy;
+            }
+            if (this.observed is { } raw)
+            {
+                var effective = this.manualPower > 0 ? raw with { RequiredPower = this.manualPower } : raw;
+                if (this.target?.Name != effective.Name || !this.target.Slots.SequenceEqual(effective.Slots) ||
+                    this.target.RequiredPower != effective.RequiredPower || this.target.Layout != effective.Layout)
+                {
+                    this.target = effective;
+                    this.plan = null;
+                    this.pending = null;
+                    this.shiftFailed = this.fullRoster = false;
+                }
             }
 
             if (this.target == null) return;

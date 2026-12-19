@@ -1,5 +1,10 @@
 {
-  "strategy.shift": "Shift 配兵（测试 2）",
+  "power.adjust": "修正战力需求",
+  "power.apply": "应用",
+  "power.auto": "自动",
+  "power.read": "读取值 {0:N0}",
+  "power.override": "手动战力需求 {0:N0}",
+  "strategy.shift": "Shift 配兵（测试 2.1）",
   "shift.refresh": "重新计算",
   "shift.tip": "方案已固定。Shift 点击调整人数，库存变化后请重新计算。",
   "shift.busy": "正在配兵…",

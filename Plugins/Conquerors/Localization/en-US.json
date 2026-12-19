@@ -1,5 +1,10 @@
 {
-  "strategy.shift": "Shift (beta 2)",
+  "power.adjust": "Correct required power",
+  "power.apply": "Apply",
+  "power.auto": "Auto",
+  "power.read": "Detected {0:N0}",
+  "power.override": "Manual requirement: {0:N0}",
+  "strategy.shift": "Shift (beta 2.1)",
   "shift.refresh": "Recalculate",
   "shift.tip": "Plan frozen. Shift + click to set counts. Recalculate after inventory changes.",
   "shift.busy": "Planning...",

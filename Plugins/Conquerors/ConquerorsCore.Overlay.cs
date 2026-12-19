@@ -25,7 +25,7 @@ namespace Conquerors
                 this.PluginText.T("strategy.minimum", "Minimum"),
                 this.PluginText.T("strategy.balanced", "Balanced"),
                 this.PluginText.T("strategy.maximum", "Maximum"),
-                this.PluginText.T("strategy.shift", "Shift (beta 2)")];
+                this.PluginText.T("strategy.shift", "Shift (beta 2.1)")];
             ImGui.SetNextItemWidth(ImGui.GetFontSize() * 10);
             if (ImGui.Combo(this.PluginText.Label("strategy.mode", "Strategy", "powerMode"), ref mode, choices, choices.Length))
                 this.Settings.Strategy = (PowerStrategy)mode;
@@ -64,6 +64,25 @@ namespace Conquerors
                 }
 
                 this.DrawStrategy();
+                if (ImGui.TreeNode(this.PluginText.Label("power.adjust", "Correct required power", "correctPower")))
+                {
+                    ImGui.SetNextItemWidth(font * 7);
+                    ImGui.InputInt("##manualPower", ref this.inputPower, 0, 0);
+                    ImGui.SameLine();
+                    var apply = ImGui.SmallButton(this.PluginText.T("power.apply", "Apply") + "##applyPower");
+                    ImGui.SameLine();
+                    var auto = ImGui.SmallButton(this.PluginText.T("power.auto", "Auto") + "##autoPower");
+                    ImGui.SameLine();
+                    ImGui.TextDisabled(this.PluginText.F("power.read", "Detected {0:N0}", this.observed?.RequiredPower ?? 0));
+                    ImGui.TreePop();
+                    if (auto || (apply && this.inputPower > 0))
+                    {
+                        this.manualPower = auto ? 0 : this.inputPower;
+                        this.UpdatePlan(current);
+                    }
+                }
+                if (this.manualPower > 0)
+                    ImGui.TextColored(Gold, this.PluginText.F("power.override", "Manual requirement: {0:N0}", this.manualPower));
                 if (this.Settings.Strategy == PowerStrategy.Shift && this.target.RequiredPower > 0)
                 {
                     if (ImGui.SmallButton(this.PluginText.T("shift.refresh", "Recalculate") + "##shift"))

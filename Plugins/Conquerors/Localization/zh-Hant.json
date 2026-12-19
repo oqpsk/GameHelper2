@@ -1,5 +1,10 @@
 {
-  "strategy.shift": "Shift 配兵（測試 2）",
+  "power.adjust": "修正戰力需求",
+  "power.apply": "套用",
+  "power.auto": "自動",
+  "power.read": "讀取值 {0:N0}",
+  "power.override": "手動戰力需求 {0:N0}",
+  "strategy.shift": "Shift 配兵（測試 2.1）",
   "shift.refresh": "重新計算",
   "shift.tip": "方案已固定。Shift 點擊調整人數，庫存變化後請重新計算。",
   "shift.busy": "正在配兵…",
