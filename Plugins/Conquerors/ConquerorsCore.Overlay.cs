@@ -224,6 +224,18 @@ namespace Conquerors
                 var card = current.Army[i];
                 var box = card.Bounds;
                 if (box == default) continue;
+
+                // Show where to move this stack even if its current slot must be cleared for siege.
+                if (card.Stack is { } stack)
+                {
+                    var destination = plan.Slots[i] == stack ? i : Array.IndexOf(plan.Slots, stack);
+                    if (destination >= 0)
+                    {
+                        this.DrawStack(draw, box, plan, stack, destination, placed: destination == i);
+                        continue;
+                    }
+                }
+
                 if (!layout.CanPlace(i))
                 {
                     var label = layout.IsSiegeSlot(i) ? this.PluginText.T("slot.siege", "Siege") :
@@ -238,15 +250,10 @@ namespace Conquerors
                         Badge(draw, box, this.PluginText.T("slot.empty", "Leave empty"), Gold, false);
                     continue;
                 }
-                var placed = card.Stack == desired;
-                draw.AddRect(box.Min, box.Max, Color(placed ? Green : Gold), 2f, ImDrawFlags.None, 2.5f);
-                if (!placed)
-                {
-                    var label = this.plannedOptions.Strategy != PowerStrategy.Shift ? desired.Type.Name :
-                        card.Stack?.Type.Id == desired.Type.Id ? $"Shift ×{desired.Count}" : $"{desired.Type.Name} ×{desired.Count}";
-                    Badge(draw, box, label, Gold, false);
-                }
-                else if (this.Settings.ShowMatchups) PowerBadge(draw, box, plan, desired);
+                draw.AddRect(box.Min, box.Max, Color(Gold), 2f, ImDrawFlags.None, 2.5f);
+                var desiredLabel = this.plannedOptions.Strategy != PowerStrategy.Shift ? desired.Type.Name :
+                    card.Stack?.Type.Id == desired.Type.Id ? $"Shift ×{desired.Count}" : $"{desired.Type.Name} ×{desired.Count}";
+                Badge(draw, box, desiredLabel, Gold, false);
             }
 
             if (current.ReserveClip is not { } clip) return;
@@ -255,18 +262,24 @@ namespace Conquerors
             {
                 var box = card.Bounds;
                 if (card.Stack is not { } stack || box.Max.Y <= clip.Min.Y || box.Min.Y >= clip.Max.Y) continue;
-                if (this.Settings.ShowMatchups) PowerBadge(draw, box, plan, stack);
-
                 var slot = this.plannedOptions.Strategy == PowerStrategy.Shift
                     ? Array.FindIndex(plan.Slots, s => s != null && s.Type.Id == stack.Type.Id && s.Count <= stack.Count &&
                         !current.Army.Any(c => c.Stack == s))
                     : Array.IndexOf(plan.Slots, stack);
-                if (slot < 0) continue;
-                draw.AddRect(box.Min, box.Max, Color(Gold), 2f, ImDrawFlags.None, 2.5f);
-                Badge(draw, box, $"{this.Row(slot < 4)} {slot % 4 + 1}", Gold, true);
+                this.DrawStack(draw, box, plan, stack, slot);
             }
 
             draw.PopClipRect();
+        }
+
+        private void DrawStack(ImDrawListPtr draw, Rect box, Plan plan, Stack stack, int destination, bool placed = false)
+        {
+            if (this.Settings.ShowMatchups) PowerBadge(draw, box, plan, stack);
+            if (destination < 0) return;
+
+            draw.AddRect(box.Min, box.Max, Color(placed ? Green : Gold), 2f, ImDrawFlags.None, 2.5f);
+            if (!placed)
+                Badge(draw, box, $"{this.Row(destination < 4)} {destination % 4 + 1}", Gold, true);
         }
 
         private static void PowerBadge(ImDrawListPtr draw, Rect box, Plan plan, Stack stack)

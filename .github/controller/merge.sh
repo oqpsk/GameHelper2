@@ -15,7 +15,7 @@ elif ! git merge-base --is-ancestor "$upstream" HEAD; then
     git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
         merge --no-ff --no-commit "$upstream"
     # Never import executable CI changes or replace our regression tests.
-    git diff --cached --exit-code HEAD -- .github Tests/MapUiResolver.Tests Tests/Conquerors.Tests GameHelper/RemoteObjects/UiElement/MapUiResolver.cs
+    git diff --cached --exit-code HEAD -- .github Tests/MapUiResolver.Tests Tests/Conquerors.Tests Tests/Conquerors.Reader.Tests GameHelper/RemoteObjects/UiElement/MapUiResolver.cs
 fi
 git grep -q -F 'MapUiResolver.TryResolveFromGameUi(this.Address, true,' -- GameHelper/RemoteObjects/States/InGameStateObjects/ImportantUiElements.cs
 echo "upstream=$upstream" >> "$GITHUB_OUTPUT"

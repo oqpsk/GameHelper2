@@ -8,6 +8,7 @@
 **/bin/
 **/obj/
 
+/controller-dist/
 configs/
 docs/
 
@@ -19,4 +20,4 @@ Plugins/SekhemaHelper
 Plugins/StashUtility
 
 POE2Radar
-/controller-dist/
+.codex
