@@ -21,6 +21,8 @@ if ! gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft-s
     gh release create "$tag" --draft --verify-tag --title "GameHelper2 $tag (Windows x64)" \
         --notes "Unofficial controller build based on [Gordin/GameHelper2 $TAG](https://github.com/Gordin/GameHelper2/releases/tag/$TAG) ($UPSTREAM_SHA).
 
+Conquerors adds Edge tanks. Choose Auto, Left or Right to place two stacks in one outer lane at the lowest qualifying power. Shift-click the two cards to set the recommended counts.
+
 Conquerors includes Shift (beta 2.1) with per-card counts, attrition estimates, siege slots and manual power correction. Minimum remains the default. Balanced allows extra power, and Maximum prioritizes combat. Ranged stacks stay in back unless the entry requirement forces them forward.
 
 Full Release build and synthetic map and army tests passed. In-game behavior has not been verified for this release.

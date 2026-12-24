@@ -8,7 +8,7 @@ The controller map fix is based on [PR #10](https://github.com/Gordin/GameHelper
 
 The Conquerors planner also reads selected endgame encounters on the keyboard and mouse world map. Select the encounter, then open the army panel. The planner checks the enemy power against the displayed total before suggesting a formation. If the common Chinese font range lacks characters in a name, it loads the full Chinese range for the session without changing saved settings.
 
-Conquerors defaults to **Minimum**. Select **Balanced** for an extra power budget or **Maximum** for unrestricted combat scoring. Ranged and thrown troops stay in the back unless the entry threshold requires more. See the [planner guide](../Plugins/Conquerors/README.md#strategy).
+Conquerors defaults to **Minimum**. Choose **Edge tanks** for two defensive stacks on the same outer lane. Choose Auto, Left or Right and Shift-click to adjust counts. Select **Balanced** for an extra power budget or **Maximum** for unrestricted combat scoring. Ranged and thrown troops stay in the back unless the entry threshold requires more. See the [planner guide](../Plugins/Conquerors/README.md#strategy).
 
 ## Release workflow
 

@@ -15,6 +15,13 @@ foreach ($file in @('GameHelper.exe', 'GameHelper.dll', 'GameOffsets.dll', 'Laun
 }
 $stage = New-Item -ItemType Directory -Path 'controller-dist'
 Copy-Item -LiteralPath $build.Path -Destination (Join-Path $stage.FullName 'GameHelper') -Recurse
+$plugin = Join-Path $stage.FullName 'GameHelper/Plugins/Conquerors'
+$assembly = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $plugin 'Conquerors.dll')))
+if (!$assembly.Contains('EdgePlan') -or !$assembly.Contains('ShiftPlan')) { throw 'Missing Conquerors strategies' }
+foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
+    $labels = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $plugin "Localization/$language.json") | ConvertFrom-Json
+    if (!$labels.'strategy.edge') { throw "Missing Edge tanks label in $language" }
+}
 Push-Location $stage
 try {
     Compress-Archive -LiteralPath GameHelper -DestinationPath $archive
