@@ -30,7 +30,15 @@ All modes reserve siege slots and keep ranged and thrown troops in the back.
 If the threshold cannot be met that way, the planner allows the fewest necessary
 ranged stacks in front. If even the strongest army falls short, it shows the deficit.
 
-* **Shift (beta 2)** recommends counts per card. Select the battle, open your full army, then
+* **Edge tanks** deploys exactly two cards in the same outer column. Auto compares
+  the two legal edges and prefers the right on a tie. Left and Right lock the lane.
+  A reserved siege slot blocks that side. Use Shift-click to set the displayed counts.
+  The search avoids exposing ranged troops when a melee front can qualify. It minimizes
+  qualifying power, then favors effective life and a durable partner. The balance term
+  assumes 60% front and 40% rear pressure. Enemy damage, resistances and defensive
+  synergies adjust each soldier's life estimate. Missing stats use role averages.
+  There is no extra budget. A shortfall never adds a third card.
+* **Shift (beta 2.1)** recommends counts per card. Select the battle, open your full army, then
   Shift-click each card to set its displayed count. Recalculate after inventory changes.
   The plan stays fixed during transfers. The background search prefers a low qualifying total,
   then ranks formations by the sum of matchup efficiency times square root of deployed power

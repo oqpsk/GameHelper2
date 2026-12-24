@@ -1,4 +1,12 @@
 {
+  "strategy.edge": "Edge tanks",
+  "edge.auto": "Auto",
+  "edge.left": "Left",
+  "edge.right": "Right",
+  "edge.side": "Lane",
+  "edge.unknown": "Enter the required power above to plan two stacks.",
+  "edge.blocked": "Siege occupies this lane. Choose Auto or the other side.",
+  "edge.need": "Open your army. Two available cards are required.",
   "power.adjust": "Correct required power",
   "power.apply": "Apply",
   "power.auto": "Auto",

@@ -28,7 +28,7 @@ Check(FormationPlanner.Suggest([Make(99),Make(15)],Target(100), PowerStrategy.Ba
 Check(FormationPlanner.Suggest([Make(100),Make(10),Make(50)],Target(100), PowerStrategy.Balanced,10).Power==110,"budget");
 Check(FormationPlanner.Suggest([Make(100),Make(10),Make(50)],Target(0)).Power==160,"missing threshold");
 Check(FormationPlanner.Suggest([Make(100),Make(10),Make(50)],Target(100),PowerStrategy.Maximum).Power==160,"maximum");
-foreach (var mode in Enum.GetValues<PowerStrategy>())
+foreach (var mode in Enum.GetValues<PowerStrategy>().Where(m => m != PowerStrategy.EdgeTanks))
 {
     Stack[] army=[Make(60,"Ranged"),Make(40,"ThrownWeapon"),Make(51)];
     var plan=FormationPlanner.Suggest(army,Target(100,2,2),mode,30);
@@ -61,7 +61,7 @@ for (int n=0;n<240;n++)
         var key=(Math.Max(0,ranged-rear),total);
         if(key.CompareTo(expected)<0) expected=key;
     }
-    foreach(var mode in Enum.GetValues<PowerStrategy>())
+    foreach(var mode in Enum.GetValues<PowerStrategy>().Where(m => m != PowerStrategy.EdgeTanks))
     {
         var plan=FormationPlanner.Suggest(army,enemy,mode,20);
         Check(!plan.Limited && plan.Power>=minimum && plan.Slots.Where((s,i)=>s!=null && !legal.Contains(i)).Count()==0,$"legal {n}");
@@ -124,5 +124,53 @@ foreach (var need in new[]{1,37,3529,5300,50000})
     Check(plan.Slots.Where((s,i)=>s!=null && !mission.Layout.CanPlace(i)).Count()==0,"no blocked slot");
     Check(plan.Slots.OfType<Stack>().All(s=>s.Count>0 && s.Count<=mixed.Single(c=>c.Type==s.Type).Count),"split caps");
     Check(plan.Slots.OfType<Stack>().Select(s=>s.Type).Distinct().Count()==plan.Slots.OfType<Stack>().Count(),"no duplicated card");
+}
+// Edge mode has a hard two-card limit. Compare independently against every split.
+static Plan Edge(Stack[] inventory, Enemy battle, EdgeSide side = EdgeSide.Auto) =>
+    FormationPlanner.Suggest(inventory, battle, PowerStrategy.EdgeTanks, 5, side);
+Stack tank(string id, int life, params string[] traits) =>
+    new(new Troop(id,id,10,new(traits) { "Melee" }) { Life = life }, 200);
+var oak = tank("oak",1300);
+var iron = tank("iron",1150);
+var healer = tank("aura",1110,"BuffAlliedLife");
+var glass = tank("glass",130);
+var pair = Edge([oak,iron,healer,glass],Target(1840));
+Check(pair.Power == 1840 && pair.Slots[3] != null && pair.Slots[7] != null,"avoid enemy-heavy left lane");
+Check(pair.Slots.Any(s => s?.Type==oak.Type) && pair.Slots.Any(s => s?.Type==healer.Type),"prefer allied life synergy");
+Console.WriteLine($"Edge pair: {pair.Slots[3]?.Type.Id} x{pair.Slots[3]?.Count}, {pair.Slots[7]?.Type.Id} x{pair.Slots[7]?.Count} at {pair.Power}");
+Check(Edge([oak,iron],Target(1840),EdgeSide.Left).Slots[0]!=null,"force left");
+Check(Edge([oak,iron],Target(1840,3,3)).Slots[0]!=null,"siege forces left");
+Check(Edge([oak,iron],Target(1840,3,3),EdgeSide.Right).Power==0,"locked siege lane");
+Check(Edge([oak,iron],Target(1840,2),EdgeSide.Right).Slots[5]!=null,"short grid");
+Check(Edge([oak,iron],Target(0)).Power==0 && Edge([iron],Target(10)).Power==0,"no unsafe fallback");
+Check(Edge([oak,iron,healer],Target(5000)).Power==4000,"shortfall with no third card");
+Check(Edge([Card(9,40),Card(40,37)],Target(1840),EdgeSide.Right).Power==1840,"40 plus 37 example");
+Check(Edge([Card(10,100),Card(10,100)],Target(111)).Power==120,"duplicate physical cards and overshoot");
+Check(Edge([Card(10,100,"Ranged"), Card(10,100)],Target(110)).Slots.Take(4).All(s=>s?.Type.BackLine!=true),"melee in front");
+var exposed = Edge([Card(3,1,"Ranged"),Card(7,1,"ThrownWeapon"),Card(8,1)],Target(10));
+Check(exposed.Power==11 && exposed.Slots.Take(4).All(s=>s?.Type.BackLine!=true), "prefer melee over exact ranged pair");
+Check(Edge([Card(3,1,"Ranged"),Card(7,1,"ThrownWeapon"),Card(1,1)],Target(10)).Power==10,"forced exposure");
+for (int trial = 0; trial < 400; trial++)
+{
+    var stock=Enumerable.Range(0,rng.Next(2,10)).Select(i=>Card(rng.Next(1,100),rng.Next(1,18))).ToArray();
+    var need=rng.Next(1,2400);
+    var bestTotal=int.MaxValue;
+    var fallback=0;
+    for (int i=0;i<stock.Length;i++)
+    for (int j=i+1;j<stock.Length;j++)
+    for (int x=1;x<=stock[i].Count;x++)
+    for (int y=1;y<=stock[j].Count;y++)
+    {
+        int sum=x*stock[i].Type.Power+y*stock[j].Type.Power;
+        if (sum>=need) bestTotal=Math.Min(bestTotal,sum);
+        fallback=Math.Max(fallback,sum);
+    }
+    var mission=Target(need,rng.Next(2,5),trial%3==0?2:null);
+    var picked=Edge(stock,mission);
+    Check(picked.Power==(bestTotal==int.MaxValue?fallback:bestTotal),$"exact power {trial}");
+    var occupied=Enumerable.Range(0,8).Where(i=>picked.Slots[i]!=null).ToArray();
+    Check(occupied.Length==2 && (occupied[0]==0 || occupied[0]==mission.Layout.Columns-1)
+        && occupied[1]==occupied[0]+4 && mission.Layout.CanPlace(occupied[1]),"two edge slots");
+    Check(picked.Slots.OfType<Stack>().All(s=>s.Count>0 && stock.Any(c=>c.Type==s.Type && s.Count<=c.Count)),"bounded amounts");
 }
 Console.WriteLine($"Passed {checks} Conquerors checks.");

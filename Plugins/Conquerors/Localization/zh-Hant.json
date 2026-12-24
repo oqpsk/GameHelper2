@@ -1,4 +1,12 @@
 {
+  "strategy.edge": "單路雙坦",
+  "edge.auto": "自動",
+  "edge.left": "最左",
+  "edge.right": "最右",
+  "edge.side": "邊路",
+  "edge.unknown": "未讀到門檻，請在上方手動輸入戰力需求。",
+  "edge.blocked": "該路後排已被攻城器械佔用，請選自動或另一側。",
+  "edge.need": "請開啟軍隊面板，需要至少兩張可用兵卡。",
   "power.adjust": "修正戰力需求",
   "power.apply": "套用",
   "power.auto": "自動",

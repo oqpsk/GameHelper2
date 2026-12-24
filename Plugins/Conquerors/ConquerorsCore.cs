@@ -18,6 +18,7 @@ namespace Conquerors
         public PowerStrategy Strategy = PowerStrategy.Minimum;
         public int MarginPercent = 0;
         public int ShiftMargin = 5;
+        public EdgeSide Side = EdgeSide.Auto;
     }
 
     /// <summary>Read-only formation suggestions while browsing Conquerors missions.</summary>
@@ -38,7 +39,7 @@ namespace Conquerors
         private bool fullRoster;
         private Task<Plan>? pending;
         private bool shiftFailed;
-        private (PowerStrategy Strategy, int Margin) plannedOptions;
+        private (PowerStrategy Strategy, int Margin, EdgeSide Side) plannedOptions;
         private Stack[] roster = [];
         private (string Path, int Size)? expandedFont;
 
@@ -49,6 +50,7 @@ namespace Conquerors
             {
                 this.Settings = JsonConvert.DeserializeObject<ConquerorsSettings>(File.ReadAllText(this.SettingsPath)) ?? new();
                 if (!Enum.IsDefined(this.Settings.Strategy)) this.Settings.Strategy = PowerStrategy.Minimum;
+                if (!Enum.IsDefined(this.Settings.Side)) this.Settings.Side = EdgeSide.Auto;
                 this.Settings.ShiftMargin = Math.Clamp(this.Settings.ShiftMargin, 0, 20);
                 this.Settings.MarginPercent = Math.Clamp(this.Settings.MarginPercent, 0, 100);
             }
@@ -127,10 +129,10 @@ namespace Conquerors
             // Moving a stack between the army and reserve must not change the search order.
             var stacks = current.Army.Concat(current.Reserves).Select(card => card.Stack).OfType<Stack>()
                 .OrderBy(s => s.Type.Id, StringComparer.Ordinal).ThenByDescending(s => s.Count).ToArray();
-            var options = (this.Settings.Strategy, MarginPercent: this.Settings.Strategy == PowerStrategy.Shift ? this.Settings.ShiftMargin : this.Settings.MarginPercent);
+            var options = (this.Settings.Strategy, MarginPercent: this.Settings.Strategy == PowerStrategy.Shift ? this.Settings.ShiftMargin : this.Settings.MarginPercent, this.Settings.Side);
             // Keep the recommendation stable while Shift transfers soldiers to reserves.
             // Only pure snapshot data crosses the thread boundary.
-            if (options.Strategy == PowerStrategy.Shift && this.target.RequiredPower > 0)
+            if (options.Strategy is PowerStrategy.Shift or PowerStrategy.EdgeTanks && this.target.RequiredPower > 0)
             {
                 if (this.plannedOptions != options || (!this.fullRoster && current.RosterLoaded) ||
                     (this.roster.Length == 0 && stacks.Length != 0))
@@ -152,7 +154,7 @@ namespace Conquerors
                     this.plannedOptions = options;
                     var snapshot = this.target;
                     this.EnsureNameGlyphs(snapshot);
-                    this.pending = Task.Run(() => FormationPlanner.Suggest(stacks, snapshot, PowerStrategy.Shift, options.MarginPercent));
+                    this.pending = Task.Run(() => FormationPlanner.Suggest(stacks, snapshot, options.Strategy, options.MarginPercent, options.Side));
                 }
                 return;
             }
@@ -160,7 +162,7 @@ namespace Conquerors
             if (this.plan == null || this.plannedOptions != options || !this.roster.SequenceEqual(stacks))
             {
                 this.roster = stacks;
-                this.plan = FormationPlanner.Suggest(stacks, this.target, options.Strategy, options.MarginPercent);
+                this.plan = FormationPlanner.Suggest(stacks, this.target, options.Strategy, options.MarginPercent, options.Side);
                 this.plannedOptions = options;
                 this.EnsureNameGlyphs(this.target);
             }
@@ -225,7 +227,8 @@ namespace Conquerors
             if (this.battle is not { } current || (!current.Editing && current.Enemy == null && !this.pinned))
                 return;
 
-            if (this.Settings.AnnotateCards && current.Editing && this.plan != null && this.target != null)
+            if (this.Settings.AnnotateCards && current.Editing && this.plan != null && this.target != null &&
+                (this.plannedOptions.Strategy != PowerStrategy.EdgeTanks || this.plan.Power > 0))
                 this.DrawCards(current, this.plan, this.target.Layout);
             this.DrawSummary(current);
         }

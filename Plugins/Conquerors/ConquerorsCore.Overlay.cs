@@ -25,10 +25,20 @@ namespace Conquerors
                 this.PluginText.T("strategy.minimum", "Minimum"),
                 this.PluginText.T("strategy.balanced", "Balanced"),
                 this.PluginText.T("strategy.maximum", "Maximum"),
-                this.PluginText.T("strategy.shift", "Shift (beta 2.1)")];
+                this.PluginText.T("strategy.shift", "Shift (beta 2.1)"),
+                this.PluginText.T("strategy.edge", "Edge tanks")];
             ImGui.SetNextItemWidth(ImGui.GetFontSize() * 10);
             if (ImGui.Combo(this.PluginText.Label("strategy.mode", "Strategy", "powerMode"), ref mode, choices, choices.Length))
                 this.Settings.Strategy = (PowerStrategy)mode;
+            if (this.Settings.Strategy == PowerStrategy.EdgeTanks)
+            {
+                ImGui.SameLine();
+                int side = (int)this.Settings.Side;
+                string[] sides = [this.PluginText.T("edge.auto", "Auto"), this.PluginText.T("edge.left", "Left"), this.PluginText.T("edge.right", "Right")];
+                ImGui.SetNextItemWidth(ImGui.GetFontSize() * 7);
+                if (ImGui.Combo(this.PluginText.Label("edge.side", "Lane", "tankLane"), ref side, sides, sides.Length))
+                    this.Settings.Side = (EdgeSide)side;
+            }
             if (this.Settings.Strategy == PowerStrategy.Shift)
             {
                 ImGui.SameLine();
@@ -83,7 +93,7 @@ namespace Conquerors
                 }
                 if (this.manualPower > 0)
                     ImGui.TextColored(Gold, this.PluginText.F("power.override", "Manual requirement: {0:N0}", this.manualPower));
-                if (this.Settings.Strategy == PowerStrategy.Shift && this.target.RequiredPower > 0)
+                if (this.Settings.Strategy is PowerStrategy.Shift or PowerStrategy.EdgeTanks && this.target.RequiredPower > 0)
                 {
                     if (ImGui.SmallButton(this.PluginText.T("shift.refresh", "Recalculate") + "##shift"))
                     {
@@ -95,7 +105,7 @@ namespace Conquerors
                     ImGui.SameLine();
                     ImGui.TextWrapped(this.PluginText.T("shift.tip", "Plan frozen. Shift + click to set counts. Recalculate after inventory changes."));
                 }
-                if (this.plan == null || this.plannedOptions.Strategy != this.Settings.Strategy)
+                if (this.plan == null || this.plannedOptions.Strategy != this.Settings.Strategy || this.plannedOptions.Side != this.Settings.Side)
                 {
                     ImGui.TextWrapped(this.shiftFailed ? this.PluginText.T("shift.error", "Calculation failed. Retry or change strategy.") :
                         this.PluginText.T("shift.busy", "Planning..."));
@@ -140,6 +150,16 @@ namespace Conquerors
                         this.PluginText.F("summary.required", "Required {0:N0}", target.RequiredPower));
                 }
 
+                if (this.plannedOptions.Strategy == PowerStrategy.EdgeTanks && plan.Power == 0)
+                {
+                    if (target.RequiredPower <= 0)
+                        ImGui.TextColored(Red, this.PluginText.T("edge.unknown", "Enter the required power above to plan two stacks."));
+                    else if (this.Settings.Side != EdgeSide.Auto && !layout.CanPlace(this.Settings.Side == EdgeSide.Left ? 4 : layout.Columns + 3))
+                        ImGui.TextColored(Gold, this.PluginText.T("edge.blocked", "Siege occupies this lane. Choose Auto or the other side."));
+                    else
+                        ImGui.TextColored(Gold, this.PluginText.T("edge.need", "Open your army. Two available cards are required."));
+                    return;
+                }
                 ImGui.SameLine();
                 ImGui.TextColored(Gold, this.PluginText.F("summary.suggested", "Suggested {0:N0}", plan.Power));
                 var delta = plan.Power - target.RequiredPower;
@@ -251,7 +271,7 @@ namespace Conquerors
                     continue;
                 }
                 draw.AddRect(box.Min, box.Max, Color(Gold), 2f, ImDrawFlags.None, 2.5f);
-                var desiredLabel = this.plannedOptions.Strategy != PowerStrategy.Shift ? desired.Type.Name :
+                var desiredLabel = this.plannedOptions.Strategy is not (PowerStrategy.Shift or PowerStrategy.EdgeTanks) ? desired.Type.Name :
                     card.Stack?.Type.Id == desired.Type.Id ? $"Shift ×{desired.Count}" : $"{desired.Type.Name} ×{desired.Count}";
                 Badge(draw, box, desiredLabel, Gold, false);
             }
@@ -262,7 +282,7 @@ namespace Conquerors
             {
                 var box = card.Bounds;
                 if (card.Stack is not { } stack || box.Max.Y <= clip.Min.Y || box.Min.Y >= clip.Max.Y) continue;
-                var slot = this.plannedOptions.Strategy == PowerStrategy.Shift
+                var slot = this.plannedOptions.Strategy is PowerStrategy.Shift or PowerStrategy.EdgeTanks
                     ? Array.FindIndex(plan.Slots, s => s != null && s.Type.Id == stack.Type.Id && s.Count <= stack.Count &&
                         !current.Army.Any(c => c.Stack == s))
                     : Array.IndexOf(plan.Slots, stack);

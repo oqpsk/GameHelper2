@@ -4,7 +4,7 @@
 
 namespace Conquerors
 {
-    public enum PowerStrategy { Minimum, Balanced, Maximum, Shift }
+    public enum PowerStrategy { Minimum, Balanced, Maximum, Shift, EdgeTanks }
 
     internal sealed record Plan(Stack?[] Slots, Dictionary<Stack, double> EffectivePower, bool Limited = false)
     {
@@ -47,9 +47,10 @@ namespace Conquerors
             }
         }
 
-        public static Plan Suggest(Stack[] roster, Enemy target, PowerStrategy strategy = PowerStrategy.Minimum, int margin = 0)
+        public static Plan Suggest(Stack[] roster, Enemy target, PowerStrategy strategy = PowerStrategy.Minimum, int margin = 0, EdgeSide side = EdgeSide.Auto)
         {
             var planner = new FormationPlanner(roster, target);
+            if (strategy == PowerStrategy.EdgeTanks) return planner.EdgePlan(target, side);
             if (strategy == PowerStrategy.Shift && target.RequiredPower > 0) return planner.ShiftPlan(margin);
             if (strategy != PowerStrategy.Maximum && target.RequiredPower > 0)
                 return planner.BudgetPlan(strategy, margin);
