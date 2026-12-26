@@ -6,9 +6,9 @@ Unofficial controller builds based on [Gordin/GameHelper2](https://github.com/Go
 
 The controller map fix is based on [PR #10](https://github.com/Gordin/GameHelper2/pull/10). Starting with v3.0.8-controller-r2 the resolver checks the PoE2 1.0 controller HUD first, including after switching from keyboard in the same area. The resolver was checked against a live game. Automated tests use synthetic UI data. See the [manual checklist](../Tests/MapUiResolver.Tests/README.md) for rendering checks.
 
-The Conquerors planner also reads selected endgame encounters on the keyboard and mouse world map. Select the encounter, then open the army panel. The planner checks the enemy power against the displayed total before suggesting a formation. If the common Chinese font range lacks characters in a name, it loads the full Chinese range for the session without changing saved settings.
+The Conquerors planner also reads selected endgame encounters on the world map with a controller or keyboard and mouse. Select the encounter, then open the army panel. The planner checks the enemy power against the displayed total before suggesting a formation. If the common Chinese font range lacks characters in a name, it loads the full Chinese range for the session without changing saved settings.
 
-Conquerors defaults to **Minimum**. Choose **Edge tanks** for two defensive stacks on the same outer lane. Choose Auto, Left or Right and Shift-click to adjust counts. Select **Balanced** for an extra power budget or **Maximum** for unrestricted combat scoring. Ranged and thrown troops stay in the back unless the entry threshold requires more. See the [planner guide](../Plugins/Conquerors/README.md#strategy).
+Conquerors defaults to **Edge tanks** for two defensive stacks on the same outer lane. Choose Auto, Left or Right and adjust counts in game. Select **Balanced** for an extra power budget or **Maximum** for unrestricted combat scoring. Ranged and thrown troops stay in the back unless the entry threshold requires more. See the [planner guide](../Plugins/Conquerors/README.md#strategy).
 
 ## Release workflow
 

@@ -51,6 +51,61 @@ foreach (int k in new[]{15,16,18}){
     story.At(1,0,0,2).Text="10549";
     Check(r.Read(ui,map,false)==null,"check reordered total");
 }
+// Recreate both observed gamepad tab orders and the Arid Reservoir selection.
+foreach (var (host, tab, detail) in new[] { (21, 2, 22), (22, 3, 21) })
+{
+    var root = new UiElementBase();
+    root.At(23,2,3,0); // Social menu
+    Check(BattleReader.ControllerMap(root) == null, "ignore unrelated controller menus");
+    var tabs = root.At(host,2);
+    tabs.At(19);
+    var map = tabs.At(tab,0);
+    map.At(0,9);
+    var layer = map.At(17);
+    layer.At(0).IsVisible = false;
+    layer.At(3,1,7,0);
+    var panel = map.At(detail,1);
+    panel.At(0).Text = "乾涸蓄水池";
+    var body = panel.At(25);
+    body.At(1,0,0,2).Text = "1,823";
+    body.At(3,1,0,1).Text = "攻城兵器";
+    body.At(3,2,0,1).Text = "1,215";
+    void Fill(UiElementBase grid, int[] quantities, int[] values)
+    {
+        for (int i=0;i<quantities.Length;i++)
+        {
+            var p=grid.At(i,0);grid.At(i,1);
+            var row=Reader.Alloc();
+            Reader.Put(p.Address+0x2D8,0,row);
+            Reader.Put(p.Address+0x2D8,16,quantities[i]);
+            Reader.Put(row,0,Reader.Str("Type"+i));Reader.Put(row,29,Reader.Str("隊"+i));Reader.Put(row,77,values[i]);
+        }
+    }
+    Fill(body.At(2,0),[38,10,38,29,49,9,18,29],[5,21,5,7,7,31,13,6]);
+    var stale = map.At(detail+1);
+    stale.At(1,0).Text="Old";
+    stale.At(1,25,1,0,0,2).Text="10548";
+    Cards(stale.At(1,25,2,0));
+    stale.IsVisible=false;
+    Check(BattleReader.ControllerMap(root)==map,"resolve pad world map");
+    var initial=r.ReadController(root,map,false);
+    Check(initial?.Enemy is { Name:"乾涸蓄水池", Power:1823, RequiredPower:1215, Layout.SiegeColumn:3 }
+        && initial.Enemy.Slots[0]?.Count==49 && !initial.RosterLoaded,"live pad formation without selector");
+    var selector=root.At(host+4);
+    var army=selector.At(0,0,1,0);
+    army.At(0,0,1,1,1,7,0);
+    Cards(army.At(0,1,0,1,1));
+    Fill(army.At(1,1,2),[463,1709,1542,264,934,577,697,818,519,2788],[11,6,5,8,11,40,6,6,6,1]);
+    var editing=r.ReadController(root,map,false);
+    Check(editing is {Editing:true,RosterLoaded:true,Reserves.Length:10} && editing.Army.All(c=>c.Stack==null)
+        && editing.Reserves[5].Stack?.Count==577,"pad reserves exclude commanders");
+    selector.IsVisible=false;
+    Check(r.ReadController(root,map,false) is {Editing:false,RosterLoaded:true,Reserves.Length:10},"keep loaded pad reserves");
+    map.At(detail).IsVisible=false;
+    Check(r.ReadController(root,map,false)==null,"no stale pad enemy");
+    tabs.At(tab).IsVisible=false;
+    Check(BattleReader.ControllerMap(root)==null,"close pad map");
+}
 namespace GameHelper{
 static class Core {public static readonly Reader Process=new();}
 sealed class Reader{

@@ -15,10 +15,24 @@ namespace Conquerors
     {
         public bool AnnotateCards = true;
         public bool ShowMatchups = true;
-        public PowerStrategy Strategy = PowerStrategy.Minimum;
+        public PowerStrategy Strategy = PowerStrategy.EdgeTanks;
+        public int StrategyVersion;
         public int MarginPercent = 0;
         public int ShiftMargin = 5;
         public EdgeSide Side = EdgeSide.Auto;
+
+        internal void UpgradeStrategy()
+        {
+            // Older profiles always serialized the previous strategy, even when left at its default.
+            if (this.StrategyVersion < 1 || !Enum.IsDefined(this.Strategy))
+            {
+                this.Strategy = PowerStrategy.EdgeTanks;
+                this.Side = EdgeSide.Auto;
+            }
+
+            this.StrategyVersion = Math.Max(this.StrategyVersion, 1);
+            if (!Enum.IsDefined(this.Side)) this.Side = EdgeSide.Auto;
+        }
     }
 
     /// <summary>Read-only formation suggestions while browsing Conquerors missions.</summary>
@@ -27,6 +41,7 @@ namespace Conquerors
         private readonly BattleReader reader = new();
         private string SettingsPath => Path.Join(this.DllDirectory, "config", "settings.txt");
         private nint mapAddress;
+        private bool controllerMode;
         private nint playerAddress;
         private long nextRead;
         private Battle? battle;
@@ -49,11 +64,11 @@ namespace Conquerors
             if (File.Exists(this.SettingsPath))
             {
                 this.Settings = JsonConvert.DeserializeObject<ConquerorsSettings>(File.ReadAllText(this.SettingsPath)) ?? new();
-                if (!Enum.IsDefined(this.Settings.Strategy)) this.Settings.Strategy = PowerStrategy.Minimum;
-                if (!Enum.IsDefined(this.Settings.Side)) this.Settings.Side = EdgeSide.Auto;
                 this.Settings.ShiftMargin = Math.Clamp(this.Settings.ShiftMargin, 0, 20);
                 this.Settings.MarginPercent = Math.Clamp(this.Settings.MarginPercent, 0, 100);
             }
+
+            this.Settings.UpgradeStrategy();
         }
 
         public override void OnDisable() => this.Reset();
@@ -201,26 +216,54 @@ namespace Conquerors
         {
             var state = Core.States.InGameStateObject;
             var ui = state.GameUi;
-            if (Core.States.GameCurrentState != GameStateTypes.InGameState ||
-                ui.WorldMapContainer is not { IsVisible: true } map)
+            var controller = Core.GHSettings.EnableControllerMode;
+            if (Core.States.GameCurrentState != GameStateTypes.InGameState || ui.Address == 0)
             {
                 if (this.mapAddress != 0) this.Reset();
                 return;
             }
 
             var player = state.CurrentAreaInstance.Player.Address;
-            if (this.mapAddress != map.Address || this.playerAddress != player)
+            var now = Environment.TickCount64;
+            if (this.controllerMode != controller || this.playerAddress != player)
             {
                 this.Reset();
-                this.mapAddress = map.Address;
+                this.controllerMode = controller;
                 this.playerAddress = player;
             }
 
-            var now = Environment.TickCount64;
+            // Controller tabs can be rebuilt without a zone change. Resolve them
+            // at the same cadence as the cards, including when no menu is open.
+            var keyboardMap = controller ? null : ui.WorldMapContainer;
+            if (!controller && keyboardMap?.IsVisible != true)
+            {
+                if (this.mapAddress != 0) this.Reset();
+                return;
+            }
+
             if (now >= this.nextRead)
             {
+                var root = controller ? ui.GetPanelAt(ui.Address) : null;
+                var map = controller ? BattleReader.ControllerMap(root) : keyboardMap;
+                if (map == null)
+                {
+                    if (this.mapAddress != 0) this.Reset();
+                    this.nextRead = now + 90;
+                    this.playerAddress = player;
+                    return;
+                }
+
+                if (this.mapAddress != map.Address)
+                {
+                    this.Reset();
+                    this.mapAddress = map.Address;
+                    this.playerAddress = player;
+                }
+
                 this.nextRead = now + 90;
-                this.battle = this.reader.Read(ui, map, this.pinned);
+                this.battle = controller
+                    ? this.reader.ReadController(root!, map, this.pinned)
+                    : this.reader.Read(ui, map, this.pinned);
                 if (this.battle != null) this.UpdatePlan(this.battle);
             }
 

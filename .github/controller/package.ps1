@@ -17,9 +17,11 @@ $stage = New-Item -ItemType Directory -Path 'controller-dist'
 Copy-Item -LiteralPath $build.Path -Destination (Join-Path $stage.FullName 'GameHelper') -Recurse
 $plugin = Join-Path $stage.FullName 'GameHelper/Plugins/Conquerors'
 $assembly = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $plugin 'Conquerors.dll')))
+if (!$assembly.Contains('ReadController') -or !$assembly.Contains('UpgradeStrategy')) { throw 'Missing controller planner or settings migration' }
 if (!$assembly.Contains('EdgePlan') -or !$assembly.Contains('ShiftPlan')) { throw 'Missing Conquerors strategies' }
 foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
     $labels = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $plugin "Localization/$language.json") | ConvertFrom-Json
+    if (!$labels.'controller.tip') { throw "Missing controller hint in $language" }
     if (!$labels.'strategy.edge') { throw "Missing Edge tanks label in $language" }
 }
 Push-Location $stage

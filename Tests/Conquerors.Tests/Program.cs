@@ -16,17 +16,23 @@ static Enemy Target(int needed, int columns = 4, int? siege = null) =>
 
 Stack[] sample = [Make(1072), Make(1480), Make(912), Make(376), Make(5886, "Ranged"),
                   Make(4212), Make(3420, "Ranged"), Make(5174, "ThrownWeapon")];
-var result = FormationPlanner.Suggest(sample, Target(7032, 4, 3));
+var result = FormationPlanner.Suggest(sample, Target(7032, 4, 3), PowerStrategy.Minimum);
 Check(result.Power == 7140 && result.Slots.Count(x => x != null) == 4, "minimum example");
 Check(result.Slots[6] == null, "Back 3");
 Console.WriteLine($"Required 7032, recommended {result.Power}, excess {result.Power - 7032}");
-Check(new ConquerorsSettings().Strategy == PowerStrategy.Minimum, "default");
-Check(FormationPlanner.Suggest([], Target(50)).Power == 0, "empty");
-Check(FormationPlanner.Suggest([Make(40),Make(50)],Target(100)).Power==90,"shortfall");
-Check(FormationPlanner.Suggest([Make(50),Make(50)],Target(100)).Power==100,"duplicate stacks");
+Check(new ConquerorsSettings() is { Strategy: PowerStrategy.EdgeTanks, Side: EdgeSide.Auto }, "edge default");
+var profile = new ConquerorsSettings { Strategy = PowerStrategy.Shift, ShiftMargin = 12 };
+profile.UpgradeStrategy();
+Check(profile is { Strategy: PowerStrategy.EdgeTanks, Side: EdgeSide.Auto, ShiftMargin: 12 }, "upgrade old settings");
+profile.Strategy = PowerStrategy.Minimum;
+profile.UpgradeStrategy();
+Check(profile.Strategy == PowerStrategy.Minimum, "persist explicit strategy after upgrade");
+Check(FormationPlanner.Suggest([], Target(50), PowerStrategy.Minimum).Power == 0, "empty");
+Check(FormationPlanner.Suggest([Make(40),Make(50)],Target(100), PowerStrategy.Minimum).Power==90,"shortfall");
+Check(FormationPlanner.Suggest([Make(50),Make(50)],Target(100), PowerStrategy.Minimum).Power==100,"duplicate stacks");
 Check(FormationPlanner.Suggest([Make(99),Make(15)],Target(100), PowerStrategy.Balanced,5).Power==114,"no fit");
 Check(FormationPlanner.Suggest([Make(100),Make(10),Make(50)],Target(100), PowerStrategy.Balanced,10).Power==110,"budget");
-Check(FormationPlanner.Suggest([Make(100),Make(10),Make(50)],Target(0)).Power==160,"missing threshold");
+Check(FormationPlanner.Suggest([Make(100),Make(10),Make(50)],Target(0), PowerStrategy.Minimum).Power==160,"missing threshold");
 Check(FormationPlanner.Suggest([Make(100),Make(10),Make(50)],Target(100),PowerStrategy.Maximum).Power==160,"maximum");
 foreach (var mode in Enum.GetValues<PowerStrategy>().Where(m => m != PowerStrategy.EdgeTanks))
 {
@@ -71,7 +77,7 @@ for (int n=0;n<240;n++)
     }
 }
 var reserves = Enumerable.Range(0, 256).Select(i => Make(3000 + i * 2, i % 3 == 0 ? "Ranged" : "Melee")).ToArray();
-var large = FormationPlanner.Suggest(reserves, Target(17001, 4, 3));
+var large = FormationPlanner.Suggest(reserves, Target(17001, 4, 3), PowerStrategy.Minimum);
 Check(large.Power >= 17001 && large.Slots[6] == null && (large.Limited || large.Power == 17002), "bounded large roster");
 static Stack Card(int power,int count,string trait = "Melee") => Make(power,trait) with { Count = count };
 var three = new[] { Card(12,275), Card(9,154), Card(6,141) };
@@ -134,6 +140,14 @@ var oak = tank("oak",1300);
 var iron = tank("iron",1150);
 var healer = tank("aura",1110,"BuffAlliedLife");
 var glass = tank("glass",130);
+var padReserve = new[] { Card(11,463),Card(6,1709),Card(5,1542),Card(8,264),Card(11,934),
+    Card(40,577),Card(6,697),Card(6,818),Card(6,519),Card(1,2788) };
+var padTarget = new Enemy("Arid Reservoir", [Card(7,49),Card(31,9),Card(13,18),Card(6,29),
+    Card(5,38),Card(21,10),Card(5,38),Card(7,29)],1215) { Layout = new(4,3) };
+var padPair = FormationPlanner.Suggest(padReserve, padTarget);
+Check(padPair.Power == 1215 && padPair.Slots.Count(s=>s!=null)==2 && padPair.Slots[6]==null &&
+    (padPair.Slots[0]!=null && padPair.Slots[4]!=null || padPair.Slots[3]!=null && padPair.Slots[7]!=null),
+    "controller default reaches 1215 with two edge stacks and siege");
 var pair = Edge([oak,iron,healer,glass],Target(1840));
 Check(pair.Power == 1840 && pair.Slots[3] != null && pair.Slots[7] != null,"avoid enemy-heavy left lane");
 Check(pair.Slots.Any(s => s?.Type==oak.Type) && pair.Slots.Any(s => s?.Type==healer.Type),"prefer allied life synergy");

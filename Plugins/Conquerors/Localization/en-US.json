@@ -14,6 +14,7 @@
   "power.override": "Manual requirement: {0:N0}",
   "strategy.shift": "Shift (beta 2.1)",
   "shift.refresh": "Recalculate",
+  "controller.tip": "Plan frozen. Match the counts in your army. Recalculate after inventory changes.",
   "shift.tip": "Plan frozen. Shift + click to set counts. Recalculate after inventory changes.",
   "shift.busy": "Planning...",
   "shift.error": "Calculation failed. Retry or change strategy.",

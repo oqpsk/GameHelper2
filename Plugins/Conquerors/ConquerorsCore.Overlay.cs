@@ -103,7 +103,9 @@ namespace Conquerors
                         this.UpdatePlan(current);
                     }
                     ImGui.SameLine();
-                    ImGui.TextWrapped(this.PluginText.T("shift.tip", "Plan frozen. Shift + click to set counts. Recalculate after inventory changes."));
+                    ImGui.TextWrapped(this.controllerMode
+                        ? this.PluginText.T("controller.tip", "Plan frozen. Match the counts in your army. Recalculate after inventory changes.")
+                        : this.PluginText.T("shift.tip", "Plan frozen. Shift + click to set counts. Recalculate after inventory changes."));
                 }
                 if (this.plan == null || this.plannedOptions.Strategy != this.Settings.Strategy || this.plannedOptions.Side != this.Settings.Side)
                 {
@@ -272,7 +274,7 @@ namespace Conquerors
                 }
                 draw.AddRect(box.Min, box.Max, Color(Gold), 2f, ImDrawFlags.None, 2.5f);
                 var desiredLabel = this.plannedOptions.Strategy is not (PowerStrategy.Shift or PowerStrategy.EdgeTanks) ? desired.Type.Name :
-                    card.Stack?.Type.Id == desired.Type.Id ? $"Shift ×{desired.Count}" : $"{desired.Type.Name} ×{desired.Count}";
+                    !this.controllerMode && card.Stack?.Type.Id == desired.Type.Id ? $"Shift ×{desired.Count}" : $"{desired.Type.Name} ×{desired.Count}";
                 Badge(draw, box, desiredLabel, Gold, false);
             }
 

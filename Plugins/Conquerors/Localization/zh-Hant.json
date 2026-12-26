@@ -14,6 +14,7 @@
   "power.override": "手動戰力需求 {0:N0}",
   "strategy.shift": "Shift 配兵（測試 2.1）",
   "shift.refresh": "重新計算",
+  "controller.tip": "方案已固定。請在軍隊面板按建議人數配兵，庫存變化後重新計算。",
   "shift.tip": "方案已固定。Shift 點擊調整人數，庫存變化後請重新計算。",
   "shift.busy": "正在配兵…",
   "shift.error": "計算失敗，請重試或切換策略。",

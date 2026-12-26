@@ -6,6 +6,12 @@ once. The planner uses the last selected battle while you arrange troops.
 **Lock enemy** keeps that opponent when you browse other fights. Unlock to
 follow the selected fight again. Leaving the world map clears the selection.
 
+With a controller, select a battle on the world map, then open the army panel
+to load your reserves. Only your army and reserve cards count. Commander armies
+are excluded. Set counts in game. Switching input modes clears the old plan,
+so select the battle again if the game closes its map. The overlay is read-only.
+Use the mouse for the plugin settings and manual overrides.
+
 The enemy table lists the front row first (row I, at the bottom of the
 in-game enemy panel). Both rows run left to right as seen on screen. The
 second table shows the suggested army. A green border means a stack is in
@@ -25,14 +31,14 @@ the siege card on the Battlefield.
 
 ## Strategy
 
-Choose a strategy in the planner or plugin settings. The selection persists with the plugin settings.
+New and pre-upgrade profiles start with **Edge tanks** and automatic lane selection. You can change the strategy in the planner or plugin settings. The selection persists with the plugin settings.
 All modes reserve siege slots and keep ranged and thrown troops in the back.
 If the threshold cannot be met that way, the planner allows the fewest necessary
 ranged stacks in front. If even the strongest army falls short, it shows the deficit.
 
 * **Edge tanks** deploys exactly two cards in the same outer column. Auto compares
   the two legal edges and prefers the right on a tie. Left and Right lock the lane.
-  A reserved siege slot blocks that side. Use Shift-click to set the displayed counts.
+  A reserved siege slot blocks that side. On keyboard, Shift-click to set the displayed counts.
   The search avoids exposing ranged troops when a melee front can qualify. It minimizes
   qualifying power, then favors effective life and a durable partner. The balance term
   assumes 60% front and 40% rear pressure. Enemy damage, resistances and defensive
@@ -48,7 +54,7 @@ ranged stacks in front. If even the strongest army falls short, it shows the def
   Recalculate bonuses after losses, favor surviving power and protected rear troops,
   and prefer counts divisible by five. No player or siege damage is modeled.
   Each card can supply one slot. Neither the exact minimum nor victory is guaranteed.
-* **Minimum** (default) minimizes qualifying base power using whole stacks and optional empty slots.
+* **Minimum** minimizes qualifying base power using whole stacks and optional empty slots.
 * **Balanced** favors the combat score up to the required power plus the selected percentage (0–100%).
   If no combination fits, it shows the closest qualifying total found and a warning.
 * **Maximum** favors the combat score with no budget. This also applies when the threshold is unavailable.

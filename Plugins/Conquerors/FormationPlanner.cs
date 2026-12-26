@@ -47,7 +47,7 @@ namespace Conquerors
             }
         }
 
-        public static Plan Suggest(Stack[] roster, Enemy target, PowerStrategy strategy = PowerStrategy.Minimum, int margin = 0, EdgeSide side = EdgeSide.Auto)
+        public static Plan Suggest(Stack[] roster, Enemy target, PowerStrategy strategy = PowerStrategy.EdgeTanks, int margin = 0, EdgeSide side = EdgeSide.Auto)
         {
             var planner = new FormationPlanner(roster, target);
             if (strategy == PowerStrategy.EdgeTanks) return planner.EdgePlan(target, side);

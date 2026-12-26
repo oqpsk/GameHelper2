@@ -363,18 +363,69 @@ namespace Conquerors
             return name.Length > 0 && enemy.Power > 0 && (shown == 0 || shown == enemy.Power) ? enemy : null;
         }
 
+        // Pad menus move when the HUD is rebuilt and when tabs are reordered.
+        // Only inspect the menu hosts and their direct tabs, never the whole UI tree.
+        internal static UiElementBase? ControllerMap(UiElementBase? root)
+        {
+            if (root == null) return null;
+            for (var host = 19; host <= 24; host++)
+            {
+                if (root[host] is not { IsVisible: true } menu ||
+                    menu[2] is not { TotalChildrens: >= 10 and <= 40, IsVisible: true } tabs)
+                    continue;
+                for (var i = 0; i < tabs.TotalChildrens; i++)
+                {
+                    if (tabs[i] is { IsVisible: true } tab &&
+                        tab[0] is { TotalChildrens: >= 16 and <= 48, IsVisible: true } map &&
+                        map[0] is { TotalChildrens: >= 7 } && FindMissions(map) != null)
+                        return map;
+                }
+            }
+
+            return null;
+        }
+
+        private static UiElementBase? ControllerSelector(UiElementBase root)
+        {
+            UiElementBase? loaded = null;
+            for (var i = 23; i <= 30; i++)
+            {
+                // The commander formations are siblings of the player's header.
+                // Never pool their soldiers with the player's personal army.
+                if (root[i] is not { TotalChildrens: 1 } selector ||
+                    selector[0]?[0]?[1]?[0] is not { } panel ||
+                    !IsFormation(panel[0]?[0]?[1]?[1]?[1]) || panel[1]?[1] == null) continue;
+                if (selector.IsVisible) return selector;
+                loaded ??= selector;
+            }
+
+            return loaded;
+        }
+
+        public Battle? ReadController(UiElementBase root, UiElementBase map, bool pinned) =>
+            this.ReadBattle(map, ControllerSelector(root), pinned);
+
         public Battle? Read(ImportantUiElements ui, UiElementBase map, bool pinned)
+        {
+            if (!Core.Process.TryRead<nint>(ui.Address + ArmyPanelOffset, out var address)) return null;
+            return this.ReadBattle(map, ui.GetPanelAt(address), pinned);
+        }
+
+        private Battle? ReadBattle(UiElementBase map, UiElementBase? selector, bool pinned)
         {
             var missions = FindMissions(map);
             if (missions == null) return null;
             var enemy = this.ReadEnemy(missions[0]);
-            enemy ??= this.ReadEndgameEnemy(map[20], missions[0]);
-            // Completed missions only expose the tooltip. Prefer an explicit
-            // selection if the mouse happens to cross another map icon.
+            // Keyboard details are usually at 20. Pad layouts have both a hidden
+            // preview and a selected panel, observed at 21 and 22. Prefer selection.
+            for (var i = map.TotalChildrens - 1; i >= 15 && enemy == null; i--)
+            {
+                if (map[i] is { TotalChildrens: >= 2, IsVisible: true } details)
+                    enemy = this.ReadEndgameEnemy(details, missions[0]);
+            }
+
             if (enemy == null && map[20] is { IsVisible: true } tooltip)
                 enemy = this.ReadEnemy(tooltip[2]);
-            if (!Core.Process.TryRead<nint>(ui.Address + ArmyPanelOffset, out var address)) return null;
-            var selector = ui.GetPanelAt(address);
             var editing = selector?.IsVisible == true;
             if (!editing && enemy == null && !pinned) return null;
             var panel = selector?[0]?[0]?[1]?[0];
