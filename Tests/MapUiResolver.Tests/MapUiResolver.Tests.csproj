@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\GameOffsets\GameOffsets.csproj" />
+    <Compile Include="..\..\GameHelper\RemoteObjects\UiElement\ControllerAtlasResolver.cs" Link="ControllerAtlasResolver.cs" />
     <Compile Include="..\..\GameHelper\RemoteObjects\UiElement\MapUiResolver.cs" Link="MapUiResolver.cs" />
   </ItemGroup>
 </Project>

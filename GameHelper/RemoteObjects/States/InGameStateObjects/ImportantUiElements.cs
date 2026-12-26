@@ -531,7 +531,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
                     out var largeMap, out var miniMap);
                 this.LargeMap.Address = largeMap;
                 this.MiniMap.Address = miniMap;
-                this.UpdateWorldMapPanelAddresses(ResolveChildAddress(this.Address, [23]), ResolveChildAddress(this.Address, [26]));
+                var world = ControllerAtlasResolver.FindWorldMap(this.Address, reader.TryReadMemory, reader.TryReadMemory);
+                this.UpdateWorldMapPanelAddresses(world, ResolveChildAddress(this.Address, [26]));
                 if (this.IsCoopMode())
                 {
                     this.LeftPanel.Address = ResolveChildAddress(this.Address, LeftPanelCoopPath);
@@ -580,7 +581,10 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             this.Act3.Address = ResolveChildAddress(this.WorldMapPanel.Address, [2]);
             this.Act4.Address = ResolveChildAddress(this.WorldMapPanel.Address, [3]);
             this.Interlude.Address = ResolveChildAddress(this.WorldMapPanel.Address, [5]);
-            this.Atlas.Address = ResolveChildAddress(this.WorldMapPanel.Address, [6]);
+            var atlas = ResolveChildAddress(this.WorldMapPanel.Address, [6]);
+            // Switching input modes can replace the Atlas with one of exactly the same size.
+            if (atlas != this.Atlas.Address) this.cachedAtlasMapCount = -1;
+            this.Atlas.Address = atlas;
             this.AtlasSkillsPanel.Address = ResolveChildAddress(atlasSkillsParent, [0]);
             this.TempleConsole.Address = ResolveChildAddress(this.Address, TempleConsoleChildPath);
         }

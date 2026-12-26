@@ -30,6 +30,19 @@ namespace GameHelper.Utils
         // atlas is built (on the render thread), so the array must stay pinned for the app lifetime.
         private static readonly ushort[] FullBmpRange = { 0x0020, 0xFFFF, 0x0000 };
         private static GCHandle rangeHandle;
+        private static bool recruitGlyphs;
+
+        // Called on the render thread on startup, hot install and manual enable.
+        // Keep the expanded range for this session to avoid rebuilding on every toggle.
+        internal static void EnsureRecruitGlyphs()
+        {
+            if (recruitGlyphs) return;
+            recruitGlyphs = true;
+            if (!Core.GHSettings.UniversalFont &&
+                Core.GHSettings.FontLanguage == FontGlyphRangeType.ChineseSimplifiedCommon &&
+                string.IsNullOrEmpty(Core.GHSettings.FontCustomGlyphRange))
+                ApplyConfigured();
+        }
 
         /// <summary>
         ///     Loads the universal font when <see cref="GameHelper.Settings.State.UniversalFont"/> is
@@ -68,7 +81,15 @@ namespace GameHelper.Utils
             }
             else
             {
-                Core.Overlay.ReplaceFont(Core.GHSettings.FontPathName, Core.GHSettings.FontSize, Core.GHSettings.FontLanguage);
+                var range = Core.GHSettings.FontLanguage;
+                // Recruit names come from the game locale, independent of the overlay language.
+                // Include traditional characters before the first Atlas opens. Leave explicit
+                // custom ranges and the saved choice alone.
+                if (recruitGlyphs && range == FontGlyphRangeType.ChineseSimplifiedCommon &&
+                    string.IsNullOrEmpty(Core.GHSettings.FontCustomGlyphRange))
+                    range = FontGlyphRangeType.ChineseFull;
+
+                Core.Overlay.ReplaceFont(Core.GHSettings.FontPathName, Core.GHSettings.FontSize, range);
             }
         }
 

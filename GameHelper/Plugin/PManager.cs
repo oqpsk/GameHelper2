@@ -282,6 +282,8 @@ namespace GameHelper.Plugin
             try
             {
                 plugin.OnEnable(Core.Process.Address != IntPtr.Zero);
+                if (plugin.GetType().Assembly.GetName().Name == "RecruitTracker")
+                    UniversalFont.EnsureRecruitGlyphs();
             }
             catch
             {

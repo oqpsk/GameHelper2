@@ -10,6 +10,12 @@ The Conquerors planner also reads selected endgame encounters on the world map w
 
 Conquerors defaults to **Edge tanks** for two defensive stacks on the same outer lane. Choose Auto, Left or Right and adjust counts in game. Select **Balanced** for an extra power budget or **Maximum** for unrestricted combat scoring. Ranged and thrown troops stay in the back unless the entry threshold requires more. See the [planner guide](../Plugins/Conquerors/README.md#strategy).
 
+## Recruitment outposts
+
+Enable **RecruitTracker** in Plugins and open the Atlas with either input mode. The **Recruits** button, filters, favourites and route selection use the mouse. The overlay follows GameHelper's language. Soldier names follow the game. When the common Chinese range is selected, enabling RecruitTracker loads the full Chinese range for the session without changing settings.
+
+The ZIP bundles [APXEOLOG's RecruitTracker 1.0.2](https://github.com/APXEOLOG/GameHelper2-RecruitTracker/releases/tag/v1.0.2) under its MIT license. Its DLL and update manifest are unchanged. This build adds zh-CN and zh-Hant language files. Updating the plugin separately may replace these files.
+
 ## Release workflow
 
 At minute 17 each hour, the workflow checks for stable upstream releases starting at v3.0.8. It skips the rolling `latest` alias, prereleases, drafts and completed builds. Each run takes the oldest pending version. GitHub may delay scheduled runs or disable them after 60 days of repository inactivity. Use **Actions → Controller releases → Run workflow** on main to check immediately.
