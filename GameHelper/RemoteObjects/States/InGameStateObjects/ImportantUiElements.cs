@@ -476,7 +476,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         {
             this.lastControllerMode = null;
             this.rootCache.Clear();
-            this.passiveSkillTreeCache.Clear();
+            this.ClearSkillNodes();
             this.passiveskilltreenodes.Address = IntPtr.Zero;
             this.sekhemasTrialMapPanel.Address = IntPtr.Zero;
             this.MapContentPanel.Address = IntPtr.Zero;
@@ -502,7 +502,6 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             this.atlasMaps.Clear();
             this.atlasMapCacheFrameCounter = int.MaxValue;
             this.cachedAtlasMapCount = -1;
-            this.SkillTreeNodesUiElements.Clear();
         }
 
         /// <inheritdoc />
@@ -511,7 +510,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             if (hasAddressChanged || this.lastControllerMode != Core.GHSettings.EnableControllerMode)
             {
                 this.rootCache.Clear();
-                this.passiveSkillTreeCache.Clear();
+                this.ClearSkillNodes();
                 this.lastControllerMode = Core.GHSettings.EnableControllerMode;
             }
 
