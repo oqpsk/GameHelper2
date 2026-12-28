@@ -8,6 +8,7 @@ using System.Numerics;
 using GameHelper;
 using GameHelper.Plugin;
 using GameHelper.RemoteEnums;
+using GameHelper.RemoteObjects.Components;
 using GameHelper.RemoteObjects.States.InGameStateObjects;
 using GameHelper.RemoteObjects.UiElement;
 using GameHelper.Utils;
@@ -27,6 +28,9 @@ public sealed class AtlasMinimapSettings : IPSettings
 public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
 {
     private readonly Overview map = new();
+    private readonly TerrainCache cache = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameHelper2", "AtlasMinimap"));
+    private bool confirmClear;
     private readonly List<AtlasMapNode> anchors = new();
     private readonly List<(AtlasMapNode Node, float Distance)> nearest = new();
     private readonly Dictionary<int, GridKey> byIndex = new();
@@ -45,19 +49,27 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
 
     public override void SaveSettings()
     {
+        this.cache.Save(this.map);
         Directory.CreateDirectory(Path.GetDirectoryName(this.SettingsFile)!);
         File.WriteAllText(this.SettingsFile, JsonConvert.SerializeObject(this.Settings));
     }
 
-    public override void OnDisable() => this.Clear();
-
-    private void Clear()
+    public override void OnDisable()
     {
+        this.ClosePanel();
+        this.cache.Switch(this.map, string.Empty);
+        this.map.Reset();
+    }
+
+    private void ClosePanel()
+    {
+        this.cache.Save(this.map);
+        this.confirmClear = false;
         this.head = null;
         this.anchors.Clear();
         this.nearest.Clear();
         this.byIndex.Clear();
-        this.map.Reset();
+        this.map.CloseView();
         this.lastGood = 0;
     }
 
@@ -70,17 +82,59 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
         ImGui.SliderInt(this.PluginText.Label("opacity", "Background opacity", "Alpha"), ref this.Settings.Opacity, 30, 100, "%d%%", ImGuiSliderFlags.AlwaysClamp);
         ImGui.Checkbox(this.PluginText.Label("rim", "Show fog fringe", "Rim"), ref this.Settings.ShowRim);
         ImGui.Checkbox(this.PluginText.Label("biomes", "Terrain colors", "Biomes"), ref this.Settings.Biomes);
+        ImGui.Separator();
+        ImGui.TextWrapped(this.PluginText.T("cache.info", "Terrain is saved locally for each character. New regions are added as the Atlas loads them."));
+        if (this.cache.Character.Length == 0)
+        {
+            ImGui.TextWrapped(this.PluginText.T("cache.wait", "Open the Atlas with a character to load its terrain."));
+            return;
+        }
+
+        ImGui.TextUnformatted(this.PluginText.F("cache.count", "Saved terrain cells: {0:N0}", this.cache.SavedCount));
+        if (this.cache.Failed) ImGui.TextWrapped(this.PluginText.T("cache.error", "Cache unavailable. Check local storage or clear damaged data."));
+        if (!this.confirmClear)
+        {
+            this.confirmClear = ImGui.Button(this.PluginText.Label("cache.clear", "Clear terrain for this character", "ClearAtlas"));
+            return;
+        }
+
+        ImGui.TextWrapped(this.PluginText.T("cache.warn", "Only currently loaded terrain will be available after clearing."));
+        if (ImGui.Button(this.PluginText.Label("cache.confirm", "Confirm clear", "ConfirmClearAtlas")))
+        {
+            this.confirmClear = false;
+            if (this.cache.ClearCurrent(this.map)) this.ClosePanel();
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button(this.PluginText.Label("cache.cancel", "Cancel", "CancelClearAtlas")))
+            this.confirmClear = false;
     }
 
     public override void DrawUI()
     {
         var now = Environment.TickCount64;
         var ui = Core.States.InGameStateObject.GameUi;
-        var inGame = Core.States.GameCurrentState == GameStateTypes.InGameState;
+        var state = Core.States.GameCurrentState;
+        var inGame = state == GameStateTypes.InGameState;
         if (!inGame || ui.Address == 0 || ui.Atlas.Address == 0 || !ui.Atlas.IsVisible)
         {
-            if (this.head != null && (!inGame || now - this.lastPanel > 300)) this.Clear();
+            if (this.head != null && (!inGame || now - this.lastPanel > 300)) this.ClosePanel();
+            if (state is GameStateTypes.LoginState or GameStateTypes.SelectCharacterState or GameStateTypes.PreGameState)
+            {
+                this.cache.Switch(this.map, string.Empty);
+                this.confirmClear = false;
+            }
             return;
+        }
+
+        // Wait for the same character identity used by RecruitTracker. Never
+        // write a loading screen or another character into the last profile.
+        var player = Core.States.InGameStateObject.CurrentAreaInstance.Player;
+        if (!player.TryGetComponent<Player>(out var info) || string.IsNullOrWhiteSpace(info.Name)) return;
+        if (this.cache.Character != info.Name)
+        {
+            this.ClosePanel();
+            this.cache.Switch(this.map, info.Name);
         }
 
         this.lastPanel = now;
@@ -99,6 +153,7 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
         }
 
         if (this.map.Terrain.Count == 0) return;
+        this.cache.Checkpoint(this.map, now);
         if (now - this.lastGood > 500) this.map.Lost();
         this.panel.Draw(ImGui.GetBackgroundDrawList(), this.map, this.Settings, display,
             this.map.Player.HasValue ? this.PluginText.T("player", "Your map") : this.PluginText.T("start", "Initial view"),

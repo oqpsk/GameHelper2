@@ -9,5 +9,13 @@
   "player": "所在地图",
   "start": "初始视野",
   "view": "当前视野",
-  "biomes": "地貌着色"
+  "biomes": "地貌着色",
+  "cache.info": "按角色在本机保存地形。地图加载新区域时自动补全。",
+  "cache.count": "已保存 {0:N0} 个地形格",
+  "cache.wait": "进入游戏并打开异界地图后载入当前角色的地形。",
+  "cache.error": "缓存读写失败，请检查本地存储或清除损坏的缓存。",
+  "cache.clear": "清除当前角色地形缓存",
+  "cache.confirm": "确认清除",
+  "cache.cancel": "取消",
+  "cache.warn": "清除后仅保留游戏当前加载的地形。"
 }

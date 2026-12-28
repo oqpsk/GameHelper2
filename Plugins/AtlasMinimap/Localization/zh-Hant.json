@@ -9,5 +9,13 @@
   "player": "所在位置",
   "start": "初始視野",
   "view": "目前視野",
-  "biomes": "地貌著色"
+  "biomes": "地貌著色",
+  "cache.info": "按角色在本機儲存地形。輿圖載入新區域時自動補全。",
+  "cache.count": "已儲存 {0:N0} 個地形格",
+  "cache.wait": "進入遊戲並打開輿圖後載入目前角色的地形。",
+  "cache.error": "快取讀寫失敗，請檢查本機儲存空間或清除損壞的快取。",
+  "cache.clear": "清除目前角色地形快取",
+  "cache.confirm": "確認清除",
+  "cache.cancel": "取消",
+  "cache.warn": "清除後僅保留遊戲目前載入的地形。"
 }

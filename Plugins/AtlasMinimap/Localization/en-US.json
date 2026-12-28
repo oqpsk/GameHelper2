@@ -9,5 +9,13 @@
   "player": "Your map",
   "start": "Initial view",
   "view": "Viewport",
-  "biomes": "Terrain colors"
+  "biomes": "Terrain colors",
+  "cache.info": "Terrain is saved locally for each character. New regions are added as the Atlas loads them.",
+  "cache.count": "Saved terrain cells: {0:N0}",
+  "cache.wait": "Open the Atlas with a character to load its terrain.",
+  "cache.error": "Cache unavailable. Check local storage or clear damaged data.",
+  "cache.clear": "Clear terrain for this character",
+  "cache.confirm": "Confirm clear",
+  "cache.cancel": "Cancel",
+  "cache.warn": "Only currently loaded terrain will be available after clearing."
 }

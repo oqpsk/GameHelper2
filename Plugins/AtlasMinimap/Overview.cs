@@ -79,6 +79,7 @@ internal sealed class Overview
     public Vector2 Center { get; private set; }
     public Vector2 HalfView { get; private set; }
     public int Revision { get; private set; }
+    public int TerrainRevision { get; private set; }
     public Camera Basis { get; private set; } = new(Vector2.UnitX, Vector2.UnitY, Vector2.Zero);
     public float Zoom { get; private set; }
     public bool Tracking { get; private set; }
@@ -86,6 +87,12 @@ internal sealed class Overview
     public void Reset()
     {
         this.Terrain.Clear();
+        this.TerrainRevision++;
+        this.CloseView();
+    }
+
+    public void CloseView()
+    {
         this.Player = this.Start = null;
         this.Tracking = false;
         this.Basis = new Camera(Vector2.UnitX, Vector2.UnitY, Vector2.Zero);
@@ -98,6 +105,7 @@ internal sealed class Overview
         if (key.X is < -524288 or > 524288 || key.Y is < -524288 or > 524288) return;
         if (this.Terrain.TryGetValue(key, out var old) && (mist || old == biome)) return;
         this.Terrain[key] = mist ? Mist : biome;
+        this.TerrainRevision++;
         this.Revision++;
     }
 

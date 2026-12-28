@@ -123,3 +123,70 @@ finally
 
 map.Reset();
 Check(map.Terrain.Count == 0 && map.Start == null && map.Player == null, "session reset");
+
+var root = Directory.CreateTempSubdirectory("AtlasCacheTest-");
+try
+{
+    var cache = new TerrainCache(root.FullName);
+    cache.Switch(map, "角色甲");
+    for (var i = 0; i < 100000; i++)
+        map.Add(new(i % 400 - 200, i / 400 - 100), (byte)(i % 16), i % 11 == 0);
+    map.Locate(new(-15, -30));
+    map.Calibrate(anchors, display);
+    cache.Checkpoint(map, 10);
+    var file = root.GetFiles("*.atlas").Single();
+    Check(!cache.Failed && cache.SavedCount == 100000 && file.Length == 900040, "compact checkpoint of 100,000 cells");
+    var stamp = file.LastWriteTimeUtc;
+    map.CloseView();
+    Check(map.Terrain.Count == 100000 && map.Player == null && !map.Tracking && map.Start == null, "close only resets live markers");
+    cache.Checkpoint(map, 6000);
+    Check(File.GetLastWriteTimeUtc(file.FullName) == stamp, "no redundant writes on close or camera changes");
+
+    var restored = new Overview();
+    var restart = new TerrainCache(root.FullName);
+    restart.Switch(restored, "角色甲");
+    Check(restored.Terrain.Count == map.Terrain.Count && map.Terrain.All(pair => restored.Terrain[pair.Key] == pair.Value)
+        && restored.Player == null && restored.Start == null && !restored.Tracking, "restart restores distant land and fog without stale camera");
+    restored.Add(new(-200, -100), 4, false);
+    restored.Add(new(-200, -100), 0, true);
+    restored.Add(new(520, -52), 3, false);
+    restart.Checkpoint(restored, 100);
+    restored.Add(new(521, -52), 5, false);
+    restart.Checkpoint(restored, 200);
+    Check(restart.SavedCount == 100001, "throttle repeated writes while panning");
+    restart.Switch(restored, "角色乙");
+    Check(restored.Terrain.Count == 0 && restart.SavedCount == 0, "separate character cache");
+    restored.Add(new(-200, -100), 1, false);
+    restart.Switch(restored, "角色甲");
+    Check(restored.Terrain.Count == 100002 && restored.Terrain[new(-200, -100)] == 4 &&
+        restored.Terrain[new(521, -52)] == 5, "new cells and fog upgrades saved on character change");
+    restart.Switch(restored, "角色乙");
+    Check(restart.ClearCurrent(restored) && restored.Terrain.Count == 0 && root.GetFiles().Length == 1,
+        "clear current character only");
+    restart.Switch(restored, "角色甲");
+    Check(restored.Terrain.Count == 100002, "other character remains intact");
+    var bytes = File.ReadAllBytes(file.FullName);
+    bytes[10] ^= 1;
+    File.WriteAllBytes(file.FullName, bytes);
+    var bad = new TerrainCache(root.FullName);
+    bad.Switch(restored, "角色甲");
+    restored.Add(new(0, 0), 1, false);
+    bad.Save(restored);
+    Check(bad.Failed && restored.Terrain.Count == 1 && File.ReadAllBytes(file.FullName).SequenceEqual(bytes),
+        "corruption is detected without overwriting the cache");
+    Check(bad.ClearCurrent(restored) && !bad.Failed, "explicit reset after corruption");
+    File.WriteAllBytes(file.FullName, bytes[..16]);
+    var truncated = new TerrainCache(root.FullName);
+    truncated.Switch(restored, "角色甲");
+    Check(truncated.Failed && restored.Terrain.Count == 0, "truncated cache rejected");
+    var blocked = new TerrainCache(file.FullName);
+    blocked.Switch(restored, "角色甲");
+    restored.Add(new(5, 9), 5, false);
+    blocked.Save(restored);
+    Check(blocked.Failed && restored.Terrain.Count == 1, "storage failure leaves the live terrain intact");
+}
+finally
+{
+    foreach (var file in root.GetFiles()) file.Delete();
+    root.Delete();
+}
