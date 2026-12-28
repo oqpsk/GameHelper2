@@ -29,6 +29,50 @@ internal readonly struct RouteAppearance(Vector4 tint, int pixels)
         draw.AddLine(from, to, this.color, this.width);
     }
 
+    // Place arrows on the visible part only, even if both endpoints are far outside the viewport.
+    internal static int ArrowPositions(Vector2 from, Vector2 to, Vector2 screen, float width,
+        Span<Vector2> tips, out Vector2 direction)
+    {
+        direction = default;
+        var delta = to - from;
+        var length = delta.Length();
+        if (!float.IsFinite(length) || length < 1 || tips.IsEmpty) return 0;
+        direction = delta / length;
+        var lo = 0f;
+        var hi = length;
+        if (!Clip(from.X, direction.X, screen.X, ref lo, ref hi) ||
+            !Clip(from.Y, direction.Y, screen.Y, ref lo, ref hi)) return 0;
+
+        var arrow = 14 + width;
+        var visible = hi - lo;
+        if (visible < arrow + 16) return 0;
+        var count = Math.Clamp((int)(visible / 145f) + 1, 1, Math.Min(9, tips.Length));
+        var spacing = visible / count;
+        for (var i = 0; i < count; i++)
+            tips[i] = from + direction * (lo + (i + .5f) * spacing + arrow * .5f);
+        return count;
+    }
+
+    private static bool Clip(float start, float direction, float extent, ref float lo, ref float hi)
+    {
+        if (extent <= 24) return false;
+        if (MathF.Abs(direction) < 1e-7f) return start >= 0 && start <= extent;
+        var a = (12 - start) / direction;
+        var b = (extent - 12 - start) / direction;
+        lo = MathF.Max(lo, MathF.Min(a, b));
+        hi = MathF.Min(hi, MathF.Max(a, b));
+        return hi > lo;
+    }
+
+    internal void GuideLine(ImDrawListPtr draw, Vector2 from, Vector2 to, Vector2 display)
+    {
+        if (!float.IsFinite(Vector2.DistanceSquared(from, to))) return;
+        this.Line(draw, from, to);
+        Span<Vector2> tips = stackalloc Vector2[9];
+        var count = ArrowPositions(from, to, display, this.width, tips, out var direction);
+        for (var i = 0; i < count; i++) this.Arrow(draw, tips[i], direction);
+    }
+
     internal void Ring(ImDrawListPtr draw, Vector2 point, float radius)
     {
         var stroke = MathF.Min(this.width, radius * .45f);

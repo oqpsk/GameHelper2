@@ -16,6 +16,5 @@
   "route.width": "Line width",
   "current": "{0} hideouts",
   "scale": "UI scale",
-  "pending": "Pending",
-  "completed": "Completed"
+  "pending": "Pending"
 }

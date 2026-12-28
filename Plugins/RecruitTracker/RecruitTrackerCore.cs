@@ -84,6 +84,8 @@ namespace RecruitTracker
             ImGui.Checkbox(this.PluginText.Label("settings.hide_completed", "Hide completed outposts", "HideCompleted"), ref this.Settings.HideCompleted);
             this.DrawFactionChoice();
             ImGui.Checkbox(this.PluginText.Label("settings.hide_empty", "Hide bugged outposts with 0 units", "HideEmpty"), ref this.Settings.HideEmpty);
+            ImGui.SliderInt(this.PluginText.Label("scale", "UI scale", "Scale"), ref this.Settings.ScalePercent,
+                80, 250, "%d%%", ImGuiSliderFlags.AlwaysClamp);
             TrackerUI.RouteAppearance.Edit(this.PluginText, ref this.Settings.RouteColor, ref this.Settings.RouteWidth);
             ImGui.ColorEdit4(this.PluginText.Label("settings.star_color", "Star color", "StarColor"), ref this.Settings.StarColor);
             ImGui.ColorEdit4(this.PluginText.Label("settings.veteran_color", "Veteran colour", "VeteranColor"), ref this.Settings.VeteranColor);
@@ -113,7 +115,7 @@ namespace RecruitTracker
                     this.tracker.Update(ui.AtlasMaps, this.table);
                 }
 
-                this.DrawAtlas(atlas, ui.AtlasMaps);
+                this.DrawScaled(atlas, ui.AtlasMaps);
             }
             catch (Exception ex)
             {
@@ -123,10 +125,26 @@ namespace RecruitTracker
                 Console.WriteLine($"[RecruitTracker] paused for {ErrorPause.TotalSeconds:0} s after an error: {ex}");
                 return;
             }
+        }
 
-            // Outside the try: an exception halfway would leave ImGui's window stack unbalanced anyway.
-            if (this.Settings.ShowButton) this.DrawToggle();
-            if (this.Settings.ShowWindow) this.DrawWindow();
+        private void DrawScaled(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps)
+        {
+            var font = ImGui.GetFont();
+            var original = font.Scale;
+            var zoom = Math.Clamp(this.Settings.ScalePercent, 80, 250) / 100f;
+            font.Scale = original * zoom;
+            ImGui.PushFont(font);
+            try
+            {
+                this.DrawAtlas(atlas, maps);
+                if (this.Settings.ShowButton) this.DrawToggle();
+                if (this.Settings.ShowWindow) this.DrawWindow(zoom);
+            }
+            finally
+            {
+                font.Scale = original;
+                ImGui.PopFont();
+            }
         }
 
         /// <summary>The overlay counts too: clicking one of its windows takes the focus from the game.</summary>
@@ -309,27 +327,35 @@ namespace RecruitTracker
             Vector2 display,
             float scale)
         {
-            var indexes = new Dictionary<GameOffsets.Natives.StdTuple2D<int>, int>();
-            foreach (var node in nodes) indexes[node.GridPosition] = node.Index;
+            var indexes = new Dictionary<GameOffsets.Natives.StdTuple2D<int>, AtlasMapNode>();
+            foreach (var node in nodes)
+                if (!node.IsMistNode || !indexes.ContainsKey(node.GridPosition)) indexes[node.GridPosition] = node;
             var points = (target.Path ?? [target.Grid])
-                .Select(g => indexes.TryGetValue(g, out var i) && atlas[i] is { } element ? Center(element) : (Vector2?)null)
+                .Select(g => indexes.TryGetValue(g, out var node) &&
+                    atlas.FindChildByAddress(node.Index, node.Address) is { } element ? Center(element) : (Vector2?)null)
                 .ToList();
 
             var route = new TrackerUI.RouteAppearance(this.Settings.RouteColor, this.Settings.RouteWidth);
             for (var i = 1; i < points.Count; i++)
             {
                 if (points[i - 1] is not { } from || points[i] is not { } to) continue;
-                route.Line(draw, from, to);
+                route.GuideLine(draw, from, to, display);
             }
 
             if (points[0] is { } start)
             {
-                // Point to the first map of the route when it is off screen.
-                if (!OnScreen(start, display)) route.Line(draw, display * 0.5f, start);
+                // When the entire path is outside the viewport, guide toward the destination.
+                if (!points.Any(p => p is { } point && OnScreen(point, display)))
+                    route.GuideLine(draw, display * 0.5f, points[^1] ?? start, display);
                 route.Ring(draw, start, 18f * scale);
             }
 
-            if (points[^1] is { } end) route.Ring(draw, end, 26f * scale);
+            if (points[^1] is { } end)
+            {
+                if (points.Count == 1 && OnScreen(end, display))
+                    route.GuideLine(draw, display * .5f, end, display);
+                route.Ring(draw, end, 26f * scale);
+            }
         }
     }
 }

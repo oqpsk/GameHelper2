@@ -38,5 +38,6 @@
   "window.button_open": "開啟招募視窗",
   "window.button_close": "關閉招募視窗",
   "route.color": "路線顏色",
-  "route.width": "線條粗細"
+  "route.width": "線條粗細",
+  "scale": "介面縮放"
 }

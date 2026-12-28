@@ -69,29 +69,48 @@ namespace RecruitTracker
             ImGui.End();
         }
 
-        private void DrawWindow()
+        private void ScaleBy(int delta)
         {
-            ImGui.SetNextWindowSize(new Vector2(600, 420), ImGuiCond.FirstUseEver);
+            this.Settings.ScalePercent = Math.Clamp(this.Settings.ScalePercent + delta, 80, 250);
+            this.SaveSettings();
+        }
+
+        private static void ContinueRow(float required)
+        {
+            if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + required <
+                ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X)
+                ImGui.SameLine();
+        }
+
+        private void DrawWindow(float zoom)
+        {
+            var screen = ImGui.GetIO().DisplaySize;
+            var limit = Vector2.Max(new Vector2(240, 140), screen - new Vector2(32, 100));
+            ImGui.SetNextWindowSizeConstraints(Vector2.Min(limit, new Vector2(530, 290) * zoom), limit);
+            ImGui.SetNextWindowSize(Vector2.Min(limit, new Vector2(640, 420) * zoom), ImGuiCond.FirstUseEver);
             if (!ImGui.Begin(this.PluginText.Title("window.title", "Recruitment outposts", "RecruitTrackerWindow"), ref this.Settings.ShowWindow))
             {
                 ImGui.End();
                 return;
             }
 
-            ImGui.SetNextItemWidth(200f);
+            var position = ImGui.GetWindowPos();
+            var clamped = Vector2.Clamp(position, Vector2.Zero, Vector2.Max(Vector2.Zero, screen - ImGui.GetWindowSize()));
+            if (position != clamped) ImGui.SetWindowPos(clamped);
+            ImGui.SetNextItemWidth(MathF.Min(200f * zoom, ImGui.GetContentRegionAvail().X * .38f));
             ImGui.InputTextWithHint("##filter", this.T("window.filter", "Soldier or tag (beast, ranged)"), ref this.filter, 64);
-            ImGui.SameLine();
+            ContinueRow(ImGui.GetFontSize() * 8);
             ImGui.Checkbox(this.PluginText.Label("window.starred_only", "Starred only", "StarredOnly"), ref this.Settings.StarredOnly);
-            ImGui.SameLine();
+            ContinueRow(ImGui.GetFontSize() * 10);
             ImGui.Checkbox(this.PluginText.Label("window.hide_completed", "Hide completed", "HideCompletedWindow"), ref this.Settings.HideCompleted);
-            ImGui.SameLine();
+            ContinueRow(ImGui.GetFontSize() * 8);
             ImGui.Checkbox(this.PluginText.Label("window.hide_empty", "Hide 0 units", "HideEmptyWindow"), ref this.Settings.HideEmpty);
             this.TierCheckbox("Basic", Tier.Basic, ref this.Settings.ShowBasic);
             ImGui.SameLine();
             this.TierCheckbox("Veteran", Tier.Veteran, ref this.Settings.ShowVeteran);
             ImGui.SameLine();
             this.TierCheckbox("Elite", Tier.Elite, ref this.Settings.ShowElite);
-            ImGui.SameLine();
+            ContinueRow(ImGui.GetFontSize() * 15);
             var faction = this.MyFaction();
             var label = this.T("window.my_faction", "Only my faction");
             ImGui.BeginDisabled(faction == 0);
@@ -99,13 +118,20 @@ namespace RecruitTracker
             ImGui.EndDisabled();
             if (faction == 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(this.T("window.faction_unknown", "Your faction wasn't found. Choose it in the plugin's settings."));
+            if (ImGui.SmallButton("-##smaller")) this.ScaleBy(-10);
+            ImGui.SameLine();
+            ImGui.TextUnformatted($"{Math.Clamp(this.Settings.ScalePercent, 80, 250)}%");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("+##larger")) this.ScaleBy(10);
             if (this.selected != null)
             {
-                ImGui.SameLine();
+                ContinueRow(ImGui.GetFontSize() * 8);
                 if (ImGui.Button(this.PluginText.Label("window.clear_route", "Clear route", "ClearRoute"))) this.selected = null;
             }
 
-            ImGui.TextDisabled(this.StatusText());
+            var status = this.StatusText();
+            ContinueRow(ImGui.CalcTextSize(status).X);
+            ImGui.TextDisabled(status);
             const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Sortable;
             if (ImGui.BeginTable("##recruits3", 6, flags))
             {

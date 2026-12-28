@@ -14,7 +14,7 @@ Conquerors defaults to **Edge tanks** for two defensive stacks on the same outer
 
 ## Player hideout rewards
 
-HideoutTracker lists current player hideouts from the same Atlas data as Atlas2, including incomplete reward records. Completed and unlinked entries stay visible without guidance. Click a connected player to draw a single line from your current map to the hideout. If the marker is missing or off screen, the line starts at screen center. Use the minus and plus buttons for 80–250% scaling (default 140%). Both input modes use the mouse for list controls.
+HideoutTracker lists current player hideouts from the same Atlas data as Atlas2, including incomplete reward records. Completed hideouts are hidden. Panning can load more regions. The list only includes loaded areas, and short refresh gaps preserve the selected destination. Unlinked targets are listed without active guidance. Click a connected player to draw a single line from your current map to the hideout. If the marker is missing or off screen, the line starts at screen center. Both trackers add directional arrows along visible lines. Use the minus and plus buttons in either window for independent 80–250% scaling (default 140%). Both input modes use the mouse for list controls.
 
 ## Recruitment outposts
 

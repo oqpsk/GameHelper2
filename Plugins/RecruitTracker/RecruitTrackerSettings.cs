@@ -62,6 +62,7 @@ namespace RecruitTracker
 
         public Vector4 RouteColor = new(0f, 1f, 1f, 1f);
         public int RouteWidth = 6;
+        public int ScalePercent = 140;
 
         /// <summary>Starred soldiers, by displayed name.</summary>
         public HashSet<string> Starred = new(StringComparer.Ordinal);

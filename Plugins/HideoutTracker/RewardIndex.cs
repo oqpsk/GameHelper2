@@ -10,10 +10,10 @@ using Grid = GameOffsets.Natives.StdTuple2D<int>;
 internal readonly record struct MapCell(Grid Grid, string Id, AtlasMapNodeState State,
     AtlasPlayerHideout? Hideout, IReadOnlyList<Grid> Neighbors, int Index = -1, bool Mist = false);
 
-internal sealed record RewardSpot(Grid Grid, short? Key, string Name, string Owner, int Index, bool Completed, bool Mist)
+internal sealed record RewardSpot(Grid Grid, short? Key, string Name, string Owner, int Index, bool Mist)
 {
     public int Distance { get; set; } = int.MaxValue;
-    public bool CanGuide => !this.Completed && !this.Mist && this.Distance != int.MaxValue;
+    public bool CanGuide => !this.Mist && this.Distance != int.MaxValue;
 }
 
 // Match Atlas2's PlayerHideout membership independently of the route graph.
@@ -21,23 +21,30 @@ internal sealed record RewardSpot(Grid Grid, short? Key, string Name, string Own
 internal sealed class RewardIndex
 {
     private readonly Dictionary<Grid, RewardSpot> spots = new();
-    public Grid? Selected { get; private set; }
+    private RewardSpot? selection;
+    private long lastLinked;
+    public Grid? Selected => this.selection?.Grid;
     public RewardSpot? Target => this.Selected is { } grid ? this.spots.GetValueOrDefault(grid) : null;
     public int Count => this.spots.Count;
 
     public void Reset()
     {
         this.spots.Clear();
-        this.Selected = null;
+        this.selection = null;
     }
 
-    public void Select(Grid? grid) => this.Selected = grid is { } target &&
-        this.spots.TryGetValue(target, out var entry) && entry.CanGuide && !target.Equals(this.Selected) ? target : null;
-
-    public void Update(IEnumerable<MapCell> snapshot)
+    public void Select(Grid? grid, long? now = null)
     {
-        var selected = this.Target;
-        this.Reset();
+        this.selection = grid is { } target && this.spots.TryGetValue(target, out var entry) &&
+            entry.CanGuide && !target.Equals(this.Selected) ? entry : null;
+        this.lastLinked = now ?? Environment.TickCount64;
+    }
+
+    public void Update(IEnumerable<MapCell> snapshot, long? now = null)
+    {
+        var time = now ?? Environment.TickCount64;
+        this.spots.Clear();
+        var retired = new HashSet<Grid>();
         var graph = new Dictionary<Grid, MapCell>();
         var names = new Dictionary<short, string?>();
         foreach (var cell in snapshot)
@@ -45,7 +52,14 @@ internal sealed class RewardIndex
             if (!cell.Mist && !string.IsNullOrEmpty(cell.Id) &&
                 (!graph.TryGetValue(cell.Grid, out var existing) || existing.Hideout == null))
                 graph[cell.Grid] = cell;
-            if (cell.Hideout is not { } reward || cell.Id == "PlayerAtlasHideoutInert") continue;
+            if (cell.Id == "PlayerAtlasHideoutInert" ||
+                (cell.State == AtlasMapNodeState.CompletedBase && (cell.Hideout != null || cell.Id == "PlayerAtlasHideout")))
+            {
+                retired.Add(cell.Grid);
+                continue;
+            }
+
+            if (cell.Hideout is not { } reward) continue;
             var name = reward.RewardName.Trim();
             if (reward.RewardKey is short key && name.Length > 0)
             {
@@ -54,23 +68,22 @@ internal sealed class RewardIndex
             }
 
             var spot = new RewardSpot(cell.Grid, reward.RewardKey, name, reward.Owner,
-                cell.Index, cell.State == AtlasMapNodeState.CompletedBase, cell.Mist);
+                cell.Index, cell.Mist);
             if (!this.spots.TryGetValue(cell.Grid, out var old) || Quality(spot) >= Quality(old))
                 this.spots[cell.Grid] = spot;
         }
 
+        foreach (var grid in retired) this.spots.Remove(grid);
+        if (this.selection is { } prior && (retired.Contains(prior.Grid) ||
+            (graph.TryGetValue(prior.Grid, out var replacement) && replacement.Id != "PlayerAtlasHideout" &&
+             replacement.Hideout == null && !this.spots.ContainsKey(prior.Grid))))
+            this.selection = null;
         if (this.spots.Count == 0) return;
         foreach (var spot in this.spots.Values)
         {
             if (spot.Name.Length == 0 && spot.Key is short key && names.GetValueOrDefault(key) is { } name)
                 this.spots[spot.Grid] = spot with { Name = name };
         }
-
-        // Keep a pending selection when the game fills in its owner or reward later.
-        if (selected != null && this.spots.TryGetValue(selected.Grid, out var current) &&
-            (selected.Key == null || selected.Key == current.Key) &&
-            (selected.Owner.Length == 0 || selected.Owner == current.Owner))
-            this.Selected = current.Grid;
 
         // Prove there is a continuous path from a playable map without crossing fog.
         // This is not the polyline drawn on screen: the guide always has just two endpoints.
@@ -92,7 +105,32 @@ internal sealed class RewardIndex
                 if (graph.ContainsKey(next) && visited.Add(next)) queue.Enqueue((next, item.Distance + 1));
         }
 
-        if (this.Target is not { CanGuide: true }) this.Selected = null;
+        this.RefreshSelection(time);
+    }
+
+    private void RefreshSelection(long now)
+    {
+        // Only the user's selection survives a partial snapshot. Never retain the old region's list.
+        if (this.selection is not { } old || this.Target is not { } current) return;
+        if ((old.Key.HasValue && current.Key.HasValue && old.Key != current.Key) ||
+            (old.Owner.Length > 0 && current.Owner.Length > 0 && old.Owner != current.Owner))
+        {
+            this.selection = null;
+            return;
+        }
+
+        var refreshed = current with
+        {
+            Owner = current.Owner.Length == 0 ? old.Owner : current.Owner,
+            Key = current.Key ?? old.Key,
+            Name = current.Name.Length == 0 ? old.Name : current.Name,
+        };
+        if (current.CanGuide) this.lastLinked = now;
+        else if (!current.Mist && now - this.lastLinked <= 650)
+            refreshed.Distance = old.Distance;
+
+        this.selection = refreshed;
+        this.spots[current.Grid] = refreshed;
     }
 
     private static int Quality(RewardSpot spot) =>
@@ -106,7 +144,7 @@ internal sealed class RewardIndex
                 (s.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                  s.Owner.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .GroupBy(s => (s.Key, s.Name))
-            .Select(g => g.OrderByDescending(s => s.CanGuide).ThenBy(s => s.Completed).ThenBy(s => s.Distance)
+            .Select(g => g.OrderByDescending(s => s.CanGuide).ThenBy(s => s.Distance)
                 .ThenBy(s => s.Owner).ThenBy(s => s.Grid.X).ThenBy(s => s.Grid.Y).ToArray())
             .OrderByDescending(g => Starred(g[0])).ThenByDescending(g => g[0].CanGuide).ThenBy(g => g[0].Name.Length == 0)
             .ThenBy(g => g[0].Distance).ThenBy(g => g[0].Name);

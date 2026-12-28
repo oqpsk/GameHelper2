@@ -38,5 +38,6 @@
   "window.button_open": "Open the outposts window",
   "window.button_close": "Close the outposts window",
   "route.color": "Route color",
-  "route.width": "Line width"
+  "route.width": "Line width",
+  "scale": "UI scale"
 }

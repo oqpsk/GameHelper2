@@ -31,7 +31,7 @@ foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
 foreach ($tracker in 'HideoutTracker', 'RecruitTracker') {
     $root = Join-Path $stage.FullName "GameHelper/Plugins/$tracker"
     $code = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $root "$tracker.dll")))
-    foreach ($symbol in 'RouteAppearance','RouteWidth','RouteColor') {
+    foreach ($symbol in 'RouteAppearance','RouteWidth','RouteColor','GuideLine','ArrowPositions','ScalePercent','FindChildByAddress') {
         if (!$code.Contains($symbol)) { throw "Missing $tracker $symbol" }
     }
     if ($tracker -eq 'HideoutTracker' -and (!$code.Contains('ScalePercent') -or !$code.Contains('DirectGuide') -or !$code.Contains('get_IsMistNode'))) {
@@ -39,7 +39,7 @@ foreach ($tracker in 'HideoutTracker', 'RecruitTracker') {
     }
     if (Test-Path (Join-Path $root 'plugin.json')) { throw "Unexpected external updater for $tracker" }
     $english = Get-Content -Raw -Encoding UTF8 (Join-Path $root 'Localization/en-US.json') | ConvertFrom-Json -AsHashtable
-    if (!$english['route.color'] -or !$english['route.width']) { throw "Missing $tracker route settings" }
+    if (!$english['route.color'] -or !$english['route.width'] -or !$english['scale']) { throw "Missing $tracker route settings" }
     foreach ($language in 'zh-CN', 'zh-Hant') {
         $translated = Get-Content -Raw -Encoding UTF8 (Join-Path $root "Localization/$language.json") | ConvertFrom-Json -AsHashtable
         foreach ($key in $english.Keys) {

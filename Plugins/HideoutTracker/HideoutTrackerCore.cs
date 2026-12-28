@@ -27,6 +27,9 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
 {
     private readonly RewardIndex rewards = new();
     private readonly Dictionary<int, AtlasMapNode> nodes = new();
+    private readonly GuideHold guideHold = new();
+    private AtlasMapNode? origin;
+    private long lastPanelFrame;
     private string SettingsFile => Path.Join(this.DllDirectory, "config", "settings.txt");
     private bool open;
     private bool onlyStars;
@@ -57,6 +60,8 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     private void Clear()
     {
         this.rewards.Reset();
+        this.guideHold.Clear();
+        this.origin = null;
         this.nodes.Clear();
         this.first = null;
         this.groups = [];
@@ -74,15 +79,20 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     {
         var state = Core.States.InGameStateObject;
         var ui = state.GameUi;
-        if (Core.States.GameCurrentState != GameStateTypes.InGameState || ui.Address == 0 ||
-            ui.Atlas.Address == 0 || !ui.Atlas.IsVisible)
+        var now = Environment.TickCount64;
+        var inGame = Core.States.GameCurrentState == GameStateTypes.InGameState;
+        if (!inGame || ui.Address == 0 || ui.Atlas.Address == 0 || !ui.Atlas.IsVisible)
         {
-            if (this.first != null) this.Clear();
+            // A transient panel rebuild should not count as closing the Atlas. Never draw over gameplay.
+            if ((!inGame || now - this.lastPanelFrame > 300) && (this.first != null || this.rewards.Selected.HasValue))
+                this.Clear();
             return;
         }
 
+        this.lastPanelFrame = now;
         this.DrawWindows(ui.AtlasMaps);
-        if (this.rewards.Target is { CanGuide: true } target) this.DrawRoute(ui.Atlas, ui.AtlasMarkers, target);
+        if (this.rewards.Selected is { } grid) this.DrawRoute(ui.Atlas, ui.AtlasMarkers, grid);
+        else this.guideHold.Clear();
     }
 
     private void DrawWindows(IReadOnlyList<AtlasMapNode> maps)
@@ -98,7 +108,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
             this.DrawToggle();
             if (!this.open)
             {
-                if (this.first != null) this.Clear();
+                if (this.first != null || this.rewards.Selected.HasValue) this.Clear();
                 return;
             }
 
@@ -108,7 +118,14 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
             {
                 this.first = head;
                 this.nodes.Clear();
-                foreach (var map in maps) this.nodes[map.Index] = map;
+                var previousOrigin = this.origin;
+                this.origin = null;
+                foreach (var map in maps)
+                {
+                    this.nodes[map.Index] = map;
+                    if (previousOrigin != null && !map.IsMistNode && previousOrigin.GridPosition.Equals(map.GridPosition))
+                        this.origin = map;
+                }
                 this.rewards.Update(maps.Select(m => new MapCell(m.GridPosition, m.MapId,
                     m.State, m.PlayerHideout, m.ConnectedGridPositions, m.Index, m.IsMistNode)));
                 this.dirty = true;
@@ -159,9 +176,9 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         var clamped = Vector2.Clamp(position, Vector2.Zero, Vector2.Max(Vector2.Zero, screen - ImGui.GetWindowSize()));
         if (position != clamped) ImGui.SetWindowPos(clamped);
         ImGui.SetNextItemWidth(Math.Max(100, ImGui.GetContentRegionAvail().X * 0.58f));
-        this.dirty |= ImGui.InputTextWithHint("##find", this.PluginText.T("search", "Reward or player"), ref this.filter, 128);
+        var filtersChanged = ImGui.InputTextWithHint("##find", this.PluginText.T("search", "Reward or player"), ref this.filter, 128);
         ImGui.SameLine();
-        this.dirty |= ImGui.Checkbox(this.PluginText.Label("favorites", "Favorites only", "stars"), ref this.onlyStars);
+        filtersChanged |= ImGui.Checkbox(this.PluginText.Label("favorites", "Favorites only", "stars"), ref this.onlyStars);
         ImGui.TextDisabled(this.PluginText.F("current", "{0} hideouts", this.rewards.Count));
         ImGui.SameLine();
         if (ImGui.SmallButton("-##smaller")) this.ScaleBy(-10);
@@ -175,10 +192,10 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
             if (ImGui.SmallButton(this.PluginText.Label("clear", "Clear route", "clear"))) this.rewards.Select(null);
         }
 
-        if (this.dirty)
+        if (this.dirty || filtersChanged)
         {
             this.groups = this.rewards.Groups(this.filter, this.Settings.Favorites, this.onlyStars).ToArray();
-            if (this.rewards.Selected is { } target && !this.groups.Any(g => g.Any(s => s.Grid.Equals(target))))
+            if (filtersChanged && this.rewards.Selected is { } target && !this.groups.Any(g => g.Any(s => s.Grid.Equals(target))))
                 this.rewards.Select(null);
             this.dirty = false;
         }
@@ -244,7 +261,6 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     }
 
     private string Distance(RewardSpot spot) =>
-        spot.Completed ? this.PluginText.T("completed", "Completed") :
         !spot.CanGuide ? this.PluginText.T("unknown", "No link") : spot.Distance.ToString();
 
     private void DrawStar(short key)
@@ -254,7 +270,11 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         var center = ImGui.GetCursorScreenPos() + new Vector2(size / 2);
         if (ImGui.InvisibleButton("##favorite", new Vector2(size)))
         {
-            if (!stars.Add(key)) stars.Remove(key);
+            if (!stars.Add(key))
+            {
+                stars.Remove(key);
+                if (this.onlyStars && this.rewards.Target?.Key == key) this.rewards.Select(null);
+            }
             this.dirty = true;
             this.SaveSettings();
         }
@@ -269,32 +289,43 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
 
     private static Vector2? Center(UiElementBase atlas, int index, nint address)
     {
-        if (index < 0 || index >= atlas.TotalChildrens || address == 0) return null;
-        var widget = atlas[index];
-        if (widget == null || widget.Address != address) return null;
-        return widget.Position + widget.Size * .5f;
+        var widget = atlas.FindChildByAddress(index, address);
+        if (widget == null) return null;
+        var size = widget.Size;
+        if (!(size.X > 0 && size.Y > 0)) return null;
+        var point = widget.Position + size * .5f;
+        return float.IsFinite(point.X) && float.IsFinite(point.Y) ? point : null;
     }
 
-    private void DrawRoute(UiElementBase atlas, IReadOnlyList<PlayerMarker> markers, RewardSpot target)
+    private void DrawRoute(UiElementBase atlas, IReadOnlyList<PlayerMarker> markers, Grid grid)
     {
-        // Read live centers while panning. Never substitute another widget at the same grid.
-        if (!this.nodes.TryGetValue(target.Index, out var node) || !node.GridPosition.Equals(target.Grid) ||
-            Center(atlas, target.Index, node.Address) is not { } end) return;
+        var target = this.rewards.Target;
+        Vector2? position = null;
+        if (target is { CanGuide: true } && this.nodes.TryGetValue(target.Index, out var node)
+            && node.GridPosition.Equals(grid))
+            position = Center(atlas, node.Index, node.Address);
 
-        Vector2? current = null;
+        // A confirmed fog / disconnected state must suppress even the brief render fallback.
+        if (target is { CanGuide: false }) this.guideHold.Clear();
+        var end = this.guideHold.Resolve(grid, position, Environment.TickCount64);
+        if (!end.HasValue) return;
+
+        Vector2? anchor = null;
         foreach (var marker in markers)
         {
-            if (Center(atlas, marker.Index, marker.Address) is not { } anchor) continue;
-            current = this.nodes.TryGetValue(marker.MapNodeIndex, out var map) && !map.IsMistNode
-                ? Center(atlas, map.Index, map.Address) ?? anchor : anchor;
+            anchor = Center(atlas, marker.Index, marker.Address);
+            if (anchor == null) continue;
+            if (this.nodes.TryGetValue(marker.MapNodeIndex, out var map) && !map.IsMistNode)
+                this.origin = map;
             break;
         }
 
+        var current = this.origin is { } start ? Center(atlas, start.Index, start.Address) ?? anchor : anchor;
         var display = ImGui.GetIO().DisplaySize;
-        if (DirectGuide.Create(display, current, end) is not { } guide) return;
+        if (DirectGuide.Create(display, current, end.Value) is not { } guide) return;
         var draw = ImGui.GetBackgroundDrawList();
         var route = new TrackerUI.RouteAppearance(this.Settings.RouteColor, this.Settings.RouteWidth);
-        route.Line(draw, guide.Start, guide.End);
+        route.GuideLine(draw, guide.Start, guide.End, display);
         route.Ring(draw, guide.End, Math.Clamp(display.Y / 60, 16, 36));
     }
 }

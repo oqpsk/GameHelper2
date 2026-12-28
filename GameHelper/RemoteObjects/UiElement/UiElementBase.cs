@@ -166,6 +166,17 @@ namespace GameHelper.RemoteObjects.UiElement
         /// </summary>
         public int TotalChildrens => this.childrenAddresses.Length;
 
+        /// <summary>Locate a known widget after the panel reorders children between Atlas snapshots.</summary>
+        public UiElementBase? FindChildByAddress(int hint, IntPtr expected)
+        {
+            if (expected == IntPtr.Zero) return null;
+            var children = this.childrenAddresses;
+            var index = (uint)hint < (uint)children.Length && children[hint] == expected
+                ? hint : Array.IndexOf(children, expected);
+            var child = index >= 0 ? this[index] : null;
+            return child?.Address == expected ? child : null;
+        }
+
         public bool TryGetParent([NotNullWhen(true)] out UiElementBase? parent)
         {
             if (this.parentAddress == IntPtr.Zero)
