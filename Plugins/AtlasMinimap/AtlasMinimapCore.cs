@@ -17,16 +17,18 @@ using Newtonsoft.Json;
 public sealed class AtlasMinimapSettings : IPSettings
 {
     public int ScalePercent = 100;
-    public int Horizontal = 4;
-    public int Vertical = 16;
+    public int Horizontal = 0;
+    public int Vertical = 100;
     public int Opacity = 90;
-    public bool Links = true;
+    public bool ShowRim = true;
+    public bool Biomes = true;
 }
 
 public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
 {
     private readonly Overview map = new();
-    private readonly List<AtlasMapNode> active = new();
+    private readonly List<AtlasMapNode> anchors = new();
+    private readonly List<(AtlasMapNode Node, float Distance)> nearest = new();
     private readonly Dictionary<int, GridKey> byIndex = new();
     private readonly Panel panel = new();
     private AtlasMapNode? head;
@@ -52,20 +54,22 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
     private void Clear()
     {
         this.head = null;
-        this.active.Clear();
+        this.anchors.Clear();
+        this.nearest.Clear();
         this.byIndex.Clear();
-        this.map.Reset(Vector2.Zero);
+        this.map.Reset();
         this.lastGood = 0;
     }
 
     public override void DrawSettings()
     {
-        ImGui.TextWrapped(this.PluginText.T("help", "Open the Atlas to see loaded maps. The gold frame follows your view. The cyan ring marks your map, or a grey diamond marks the starting view if no player marker is available."));
+        ImGui.TextWrapped(this.PluginText.T("help", "Terrain colors approximate loaded regions. Slate marks fog. Gold follows the view. Cyan marks your map, or grey marks the initial view. Tiny frames use corner brackets."));
         ImGui.SliderInt(this.PluginText.Label("scale", "Size", "Scale"), ref this.Settings.ScalePercent, 65, 200, "%d%%", ImGuiSliderFlags.AlwaysClamp);
         ImGui.SliderInt(this.PluginText.Label("x", "Horizontal position", "X"), ref this.Settings.Horizontal, 0, 100, "%d%%", ImGuiSliderFlags.AlwaysClamp);
         ImGui.SliderInt(this.PluginText.Label("y", "Vertical position", "Y"), ref this.Settings.Vertical, 0, 100, "%d%%", ImGuiSliderFlags.AlwaysClamp);
         ImGui.SliderInt(this.PluginText.Label("opacity", "Background opacity", "Alpha"), ref this.Settings.Opacity, 30, 100, "%d%%", ImGuiSliderFlags.AlwaysClamp);
-        ImGui.Checkbox(this.PluginText.Label("links", "Show connections", "Links"), ref this.Settings.Links);
+        ImGui.Checkbox(this.PluginText.Label("rim", "Show fog fringe", "Rim"), ref this.Settings.ShowRim);
+        ImGui.Checkbox(this.PluginText.Label("biomes", "Terrain colors", "Biomes"), ref this.Settings.Biomes);
     }
 
     public override void DrawUI()
@@ -83,9 +87,9 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
         var display = ImGui.GetIO().DisplaySize;
         if (display.X < 320 || display.Y < 240) return;
         var maps = ui.AtlasMaps;
-        if (maps.Count > 0 && this.Update(ui.Atlas, maps, display, now))
+        if (maps.Count > 0)
         {
-            this.lastGood = now;
+            if (this.Update(ui.Atlas, maps, display)) this.lastGood = now;
             foreach (var marker in ui.AtlasMarkers)
             {
                 if (!this.byIndex.TryGetValue(marker.MapNodeIndex, out var key)) continue;
@@ -94,7 +98,8 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
             }
         }
 
-        if (this.map.Nodes.Count < 2 || now - this.lastGood > 450) return;
+        if (this.map.Terrain.Count == 0) return;
+        if (now - this.lastGood > 500) this.map.Lost();
         this.panel.Draw(ImGui.GetBackgroundDrawList(), this.map, this.Settings, display,
             this.map.Player.HasValue ? this.PluginText.T("player", "Your map") : this.PluginText.T("start", "Initial view"),
             this.PluginText.T("view", "Viewport"));
@@ -111,77 +116,54 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
         return float.IsFinite(center.X) && float.IsFinite(center.Y) ? center : null;
     }
 
-    private bool Update(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps, Vector2 display, long now)
+    private bool Update(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps, Vector2 display)
     {
-        // GameHelper refreshes the elements in place. Rebuild indices only on a new snapshot.
         var refresh = !ReferenceEquals(maps[0], this.head) || this.count != maps.Count;
         if (refresh)
         {
-            this.active.Clear();
             this.byIndex.Clear();
             foreach (var node in maps)
             {
-                if (node.IsMistNode) continue;
-                this.active.Add(node);
-                this.byIndex[node.Index] = Key(node);
-            }
-        }
-
-        if (this.active.Count < 2) return false;
-        if (this.map.Nodes.Count > 1)
-        {
-            // Bound the work on ordinary frames even for an atlas with thousands of maps.
-            Span<Sample> samples = stackalloc Sample[12];
-            var n = 0;
-            var attempts = 0;
-            var stride = Math.Max(1, this.active.Count / samples.Length);
-            for (var slot = 0; slot < stride && n < samples.Length && attempts < 32; slot++)
-            {
-                for (var i = slot; i < this.active.Count && n < samples.Length && attempts < 32; i += stride)
-                {
-                    var node = this.active[i];
-                    if (!this.map.Nodes.TryGetValue(Key(node), out var dot)) continue;
-                    attempts++;
-                    if (Center(atlas.FindChildByAddress(node.Index, node.Address)) is { } center)
-                        samples[n++] = new Sample(dot.World, center);
-                }
+                var key = Key(node);
+                this.map.Add(key, node.BiomeId, node.IsMistNode);
+                this.byIndex[node.Index] = key;
             }
 
-            if (!this.map.Follow(samples[..n], display))
-            {
-                // Don't stitch unrelated coordinate spaces when the entire region changes.
-                if (now - this.lastGood < 450) return false;
-                this.map.Reset(display);
-                refresh = true;
-            }
-        }
-        else
-        {
-            this.map.Reset(display);
-            refresh = true;
-        }
-
-        if (!refresh) return true;
-        this.head = maps[0];
-        this.count = maps.Count;
-        foreach (var node in this.active)
-        {
-            var key = Key(node);
-            if (this.map.Nodes.TryGetValue(key, out var known))
-            {
-                if (known.State != node.State) this.map.Nodes[key] = known with { State = node.State };
-            }
-            else
+            this.head = maps[0];
+            this.count = maps.Count;
+            // Reuse nearby live widgets while panning. Samples are for the
+            // moving frame only. Hidden cells still contribute to geography.
+            this.anchors.Clear();
+            this.nearest.Clear();
+            foreach (var node in maps)
             {
                 var child = atlas[node.Index];
-                if (child?.Address != node.Address || Center(child) is not { } center) continue;
-                this.map.Add(key, center, node.State);
+                if (child?.Address != node.Address || Center(child) is not { } point) continue;
+                if (point.X < -display.X || point.X > 2 * display.X ||
+                    point.Y < -display.Y || point.Y > 2 * display.Y) continue;
+                this.nearest.Add((node, Vector2.DistanceSquared(point, display * .5f)));
             }
 
-            foreach (var neighbor in node.ConnectedGridPositions)
-                this.map.Connect(key, new GridKey(neighbor.X, neighbor.Y));
+            this.nearest.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+            var step = Math.Max(1, Math.Min(160, this.nearest.Count) / 20);
+            for (var i = 0; i < this.nearest.Count && this.anchors.Count < 20; i += step)
+                this.anchors.Add(this.nearest[i].Node);
         }
 
-        return this.map.Nodes.Count > 1;
+        Span<Sample> samples = stackalloc Sample[20];
+        var n = 0;
+        foreach (var node in this.anchors)
+        {
+            if (Center(atlas.FindChildByAddress(node.Index, node.Address)) is not { } point) continue;
+            var grid = Key(node).Point;
+            var duplicate = false;
+            for (var i = 0; i < n; i++)
+                if (samples[i].Grid == grid || samples[i].Screen == point) { duplicate = true; break; }
+            if (!duplicate) samples[n++] = new Sample(grid, point);
+        }
+
+        return this.map.Start.HasValue
+            ? this.map.Follow(samples[..n], display)
+            : this.map.Calibrate(samples[..n], display);
     }
 }

@@ -33,7 +33,7 @@ foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
 $mini = Join-Path $stage.FullName 'GameHelper/Plugins/AtlasMinimap'
 foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
     $labels = Get-Content -Raw -Encoding UTF8 (Join-Path $mini "Localization/$language.json") | ConvertFrom-Json -AsHashtable
-    foreach ($key in 'plugin.description','help','scale','x','y','opacity','links','player','start','view') {
+    foreach ($key in 'plugin.description','help','scale','x','y','opacity','rim','biomes','player','start','view') {
         if (!$labels[$key]) { throw "Missing AtlasMinimap $language label $key" }
     }
 }

@@ -4,7 +4,6 @@
 
 using System.Numerics;
 using AtlasMinimap;
-using GameHelper.RemoteObjects.States.InGameStateObjects;
 using ImGuiNET;
 using MapPanel = AtlasMinimap.Panel;
 
@@ -14,29 +13,72 @@ static void Check(bool condition, string message)
     Console.WriteLine("Passed " + message);
 }
 
-var display = new Vector2(1920, 1080);
+var display = new Vector2(3840, 2060);
 var map = new Overview();
-map.Reset(display);
-map.Add(new(2, 1), new(-1000, -600), AtlasMapNodeState.CompletedBase);
-map.Add(new(1, 1), new(3800, 2400), AtlasMapNodeState.AccessibleNow);
-map.Connect(new(1, 1), new(2, 1));
-map.Connect(new(2, 1), new(1, 1));
-Check(map.Links.Count == 1 && map.Start == display / 2 && map.Player == null, "initial anchor and symmetric links");
-map.Locate(new(2, 1));
-map.Locate(new(0, 0));
-var before = (map.Min, map.Max, map.Player);
-var shift = new Vector2(-420, 300);
-Sample[] samples = [new(Vector2.Zero, shift), new(new(300, 200), new Vector2(600, 400) + shift),
-    new(new(-300, 600), new Vector2(-600, 1200) + shift), new(new(5000, 1000), new(211, 995))];
-Check(map.Follow(samples, display) && map.Center == (display / 2 - shift) / 2 &&
-    map.HalfView == display / 4 && (map.Min, map.Max, map.Player) == before &&
-    map.Player == new Vector2(-1000, -600), "zoom and pan hold the player and reject a stale widget");
-map.Add(new(3, 4), new Vector2(200, 300) + shift, AtlasMapNodeState.None);
-Check(map.Nodes[new(3, 4)].World == new Vector2(100, 150), "new nodes join the original frame");
-var focus = map.Center;
-Check(!map.Follow(samples[..1], display) && !map.Follow([samples[0], samples[0]], display)
-    && !map.Follow([samples[0], new(new(100, 0), new(float.NaN, 0))], display)
-    && map.Center == focus, "dropouts and invalid geometry never move the viewport");
+var layer = new TerrainLayer();
+var camera = new Camera(new(144, 6), new(-5, 108), display / 2);
+Sample[] Points(Camera c) => Enumerable.Range(0, 20).Select(i =>
+{
+    var grid = new Vector2(i % 5 - 2, i / 5 - 2);
+    return new Sample(grid, c.Project(grid));
+}).ToArray();
+var anchors = Points(camera);
+anchors[0] = new Sample(new(-2, -2), new(-50000, 80000));
+Check(map.Calibrate(anchors, display) && map.Center.Length() < .01f, "camera ignores stale screen coordinates");
+Check(!map.Follow(anchors[..1], display) && !map.Follow([anchors[1], anchors[1]], display)
+    && !map.Follow([anchors[1], new(new(0, 0), new(float.NaN, 0))], display), "missing and invalid anchors");
+var basis = map.Basis;
+for (var y = -35; y <= 35; y++)
+for (var x = -65; x <= 65; x++)
+{
+    if (Math.Abs(x) < 12 && Math.Abs(y) < 10) continue;
+    map.Add(new(x, y), (byte)(x > 24 ? 5 : 3), Math.Abs(x) > 58);
+}
+
+map.Add(new(50000, 50000), 1, false);
+for (var i = 0; i < 100; i++) map.Add(new(8000 + i, 2000), 0, true);
+map.Add(new(28, 0), 0, true);
+map.Locate(new(28, 0));
+Check(map.Terrain[new(28, 0)] == 5 && map.Player == new Vector2(28, 0), "revealed biome wins over duplicate fog");
+layer.Build(map, true, true);
+uint At(GridKey g)
+{
+    var v = layer.Project(map.Basis.Project(g.Point));
+    return layer.Pixel((int)v.X, (int)v.Y);
+}
+
+Check(At(new(0, 0)) == 0 && At(new(18, 0)) != 0 && At(new(18, 0)) != At(new(28, 0)),
+    "unconnected regions keep their biomes and an internal hole");
+Check(layer.Project(map.Basis.Project(new(62, 0))).X > 150, "distant fog chunks do not collapse the map");
+Check(At(new(62, 0)) != 0, "unreachable edge included without a widget");
+layer.Build(map, false, true);
+Check(At(new(62, 0)) == 0 && At(new(40, 0)) != 0, "hide fog without losing unreachable terrain");
+layer.Build(map, true, true);
+var location = layer.Project(map.Basis.Project(map.Player!.Value));
+var revision = map.Revision;
+for (var i = 0; i < 180; i++)
+{
+    var angle = i * MathF.Tau / 180;
+    var pan = new Vector2(MathF.Cos(angle) * 5400, MathF.Sin(angle) * 3100);
+    var zoom = i < 90 ? 1f : 2f;
+    var c = new Camera(camera.X * zoom, camera.Y * zoom, display / 2 + pan);
+    var samples = Points(c);
+    Array.Reverse(samples);
+    if (!map.Follow(samples, display) || Vector2.Distance(map.Center, -pan / (camera.Scale * zoom)) > .01f)
+        throw new Exception("Camera drift during sweep");
+}
+
+Check(map.Revision == revision && basis == map.Basis && layer.Project(map.Basis.Project(map.Player.Value)) == location,
+    "full perimeter pan, zoom and widget reordering leave the terrain stationary");
+Check(layer.RunCount is > 10 and <= 6000, "bounded terrain drawing");
+var sparse = new Overview();
+for (var y = 0; y < 9; y++)
+for (var x = 0; x < 18; x++) sparse.Add(new(x * 16, y * 16), 3, false);
+var sparseLayer = new TerrainLayer();
+sparseLayer.Build(sparse, true, true);
+Check(sparseLayer.Pixel(90, 50) != 0, "sparse grid joins into land");
+map.Lost();
+Check(!map.Tracking && map.Terrain.Count > 8000, "terrain survives temporary loss of camera");
 
 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 var context = ImGui.CreateContext();
@@ -47,22 +89,31 @@ try
     io.Fonts.AddFontDefault();
     io.Fonts.Build();
     var panel = new MapPanel();
-    foreach (var scale in new[] { 65, 100, 200 })
+    foreach (var scale in new[] { 65, 100, 141, 200 })
     {
+        var zoom = scale == 141 ? 10f : 1f;
+        var c = new Camera(camera.X * zoom, camera.Y * zoom, display / 2 - camera.X * zoom * 28);
+        Check(map.Follow(Points(c), display), "recover camera over player");
         ImGui.NewFrame();
-        panel.Draw(ImGui.GetBackgroundDrawList(), map, new() { ScalePercent = scale }, display, "Your map", "Viewport");
+        panel.Draw(ImGui.GetBackgroundDrawList(), map, new() { ScalePercent = scale, Horizontal = 0, Vertical = 100, Opacity = 96 }, display, "Your map", "Viewport");
         ImGui.Render();
-        var count = ImGui.GetDrawData().TotalVtxCount;
-        Check(count > 100 && count < 65000, $"ImGui minimap at {scale}% with {count} vertices");
-        if (scale == 65)
+        var data = ImGui.GetDrawData();
+        var count = data.TotalVtxCount;
+        var gold = 0;
+        var cyan = 0;
+        for (var i = 0; i < data.CmdListsCount; i++)
         {
-            for (var i = 0; i < 8000; i++)
+            var list = data.CmdLists[i];
+            for (var j = 0; j < list.VtxBuffer.Size; j++)
             {
-                map.Add(new(i, 9), new Vector2((i % 100) * 75, i / 100 * 60), AtlasMapNodeState.None);
-                if (i > 0) map.Connect(new(i, 9), new(i - 1, 9));
+                var vertex = list.VtxBuffer[j];
+                if (vertex.pos.Y > display.Y - 32 * 1.43f * scale / 100) continue;
+                if (vertex.col == 0xff65ceff) gold++;
+                if (vertex.col == 0xffd9fa47) cyan++;
             }
         }
-        if (scale == 100) map.Reset(display);
+
+        Check(count > 100 && count < 32000 && gold > 0 && cyan > 0, $"visible frame and player at bottom left {scale}% with {count} vertices");
     }
 }
 finally
@@ -70,4 +121,5 @@ finally
     ImGui.DestroyContext(context);
 }
 
-Check(map.Nodes.Count == 0 && map.Links.Count == 0 && map.Player == null, "no map retained across sessions");
+map.Reset();
+Check(map.Terrain.Count == 0 && map.Start == null && map.Player == null, "session reset");

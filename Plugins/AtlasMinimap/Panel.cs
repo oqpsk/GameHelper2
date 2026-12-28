@@ -14,7 +14,7 @@ internal sealed class Panel
     private const uint Cyan = 0xffd9fa47;
     private const uint Grey = 0xffd4c6b9;
     private const uint Ink = 0xff18120a;
-    private readonly HashSet<(int, int)> pixels = new();
+    private readonly TerrainLayer terrain = new();
 
     public void Draw(ImDrawListPtr draw, Overview map, AtlasMinimapSettings options, Vector2 display, string origin, string view)
     {
@@ -30,73 +30,37 @@ internal sealed class Panel
         draw.AddRect(pos, end, 0x9979694a, 9 * scale);
         var lo = pos + new Vector2(9 * scale);
         var hi = end - new Vector2(9, 38) * scale;
-        var middle = (lo + hi) / 2;
-        var ratios = (hi - lo - new Vector2(18 * scale)) / (map.Max - map.Min);
-        var factor = Math.Min(ratios.X, ratios.Y);
-        var translation = middle - (map.Max + map.Min) * (.5f * factor);
-        Vector2 Project(Vector2 world) => translation + world * factor;
+        var area = hi - lo;
+        this.terrain.Build(map, options.ShowRim, options.Biomes);
+        Vector2 Project(Vector2 world) => this.terrain.ToPanel(world, lo, area);
 
         draw.PushClipRect(lo, hi, true);
         try
         {
-            for (var i = 1; i < 6; i++)
-            {
-                var x = lo.X + (hi.X - lo.X) * i / 6;
-                draw.AddLine(new(x, lo.Y), new(x, hi.Y), 0x226c594b);
-                if (i > 3) continue;
-                var y = lo.Y + (hi.Y - lo.Y) * i / 4;
-                draw.AddLine(new(lo.X, y), new(hi.X, y), 0x226c594b);
-            }
+            this.terrain.Draw(draw, lo, area, 0xff000000);
+            var home = map.Player is { } grid ? map.Basis.Project(grid) : map.Start;
+            var marker = home.HasValue ? Project(home.Value) : (Vector2?)null;
+            if (marker is { } m && m.X >= lo.X && m.X <= hi.X && m.Y >= lo.Y && m.Y <= hi.Y)
+                Marker(draw, m, scale, map.Player.HasValue);
 
-            if (options.Links)
+            if (map.Tracking)
             {
-                var budget = 3000;
-                foreach (var (a, b) in map.Links)
+                var focus = Vector2.Clamp(Project(map.Center), lo + new Vector2(3), hi - new Vector2(3));
+                var half = this.terrain.Scale(map.HalfView) * area;
+                Viewport(draw, focus, half, lo, hi, scale);
+                if (marker.HasValue)
                 {
-                    if (!map.Nodes.TryGetValue(a, out var left) || !map.Nodes.TryGetValue(b, out var right)) continue;
-                    var complete = left.State == AtlasMapNodeState.CompletedBase && right.State == AtlasMapNodeState.CompletedBase;
-                    draw.AddLine(Project(left.World), Project(right.World), complete ? 0xbab4a567 : 0x886c5d4b, Math.Max(1, scale));
-                    if (--budget == 0) break;
+                    var delta = marker.Value - focus;
+                    if ((Math.Abs(delta.X) > half.X || Math.Abs(delta.Y) > half.Y) && delta.Length() > 32 * scale)
+                    {
+                        var dir = Vector2.Normalize(delta);
+                        var side = new Vector2(-dir.Y, dir.X);
+                        var tip = focus + dir * 11 * scale;
+                        draw.AddTriangleFilled(tip, tip - (dir * 9 + side * 5) * scale,
+                            tip - (dir * 9 - side * 5) * scale, map.Player.HasValue ? Cyan : Grey);
+                    }
                 }
             }
-
-            this.pixels.Clear();
-            foreach (var dot in map.Nodes.Values)
-            {
-                var p = Project(dot.World);
-                if (!this.pixels.Add(((int)(p.X / 3), (int)(p.Y / 3)))) continue;
-                var color = dot.State switch
-                {
-                    AtlasMapNodeState.CompletedBase => 0xffccbb7bu,
-                    AtlasMapNodeState.AccessibleNow => 0xfff9f0dbu,
-                    _ => 0xff847464u,
-                };
-                var radius = new Vector2(Math.Clamp((map.Nodes.Count > 600 ? 1.3f : 2.1f) * scale, 1, 4));
-                draw.AddRectFilled(p - radius, p + radius, color);
-                if (this.pixels.Count >= 5000) break;
-            }
-
-            var focus = Project(map.Center);
-            var half = map.HalfView * factor;
-            var low = Vector2.Max(lo + new Vector2(2), focus - half);
-            var high = Vector2.Min(hi - new Vector2(2), focus + half);
-            draw.AddRectFilled(low, high, 0x1e65ceff);
-            draw.AddRect(low, high, Ink, 1, ImDrawFlags.None, 4 * scale);
-            draw.AddRect(low, high, Gold, 1, ImDrawFlags.None, 2 * scale);
-            draw.AddCircleFilled(focus, 2 * scale, Gold);
-            var marker = Project(map.Player ?? map.Start);
-            var delta = marker - focus;
-            if (Math.Abs(delta.X) > half.X || Math.Abs(delta.Y) > half.Y)
-            {
-                // The arrow points home, not in the direction the mouse should drag.
-                var dir = Vector2.Normalize(delta);
-                var side = new Vector2(-dir.Y, dir.X);
-                var tip = focus + dir * Math.Min(delta.Length() * .5f, 14 * scale);
-                draw.AddTriangleFilled(tip, tip - (dir * 7 + side * 4) * scale,
-                    tip - (dir * 7 - side * 4) * scale, map.Player.HasValue ? Cyan : Grey);
-            }
-
-            Marker(draw, marker, scale, map.Player.HasValue);
         }
         finally
         {
@@ -107,13 +71,44 @@ internal sealed class Panel
         draw.AddLine(new(lo.X, yLine), new(hi.X, yLine), 0x8879694a);
         var leftLabel = pos + new Vector2(19, 200) * scale;
         var rightLabel = leftLabel + new Vector2(width * .5f, 0);
-        Marker(draw, leftLabel, scale * .8f, map.Player.HasValue);
-        draw.AddRect(rightLabel - new Vector2(7, 5) * scale, rightLabel + new Vector2(7, 5) * scale, Gold, 1, ImDrawFlags.None, 2 * scale);
+        if (map.Start.HasValue || map.Player.HasValue) Marker(draw, leftLabel, scale * .8f, map.Player.HasValue);
+        if (map.Tracking) draw.AddRect(rightLabel - new Vector2(7, 5) * scale, rightLabel + new Vector2(7, 5) * scale, Gold, 1, ImDrawFlags.None, 2 * scale);
         var fontSize = Math.Min(16 * scale, ImGui.GetFontSize() * 114 * scale /
             Math.Max(1, Math.Max(ImGui.CalcTextSize(origin).X, ImGui.CalcTextSize(view).X)));
         var textOffset = new Vector2(15 * scale, -fontSize / 2);
-        draw.AddText(ImGui.GetFont(), fontSize, leftLabel + textOffset, 0xfff9f0db, origin);
-        draw.AddText(ImGui.GetFont(), fontSize, rightLabel + textOffset, 0xfff9f0db, view);
+        if (map.Start.HasValue || map.Player.HasValue) draw.AddText(ImGui.GetFont(), fontSize, leftLabel + textOffset, 0xfff9f0db, origin);
+        if (map.Tracking) draw.AddText(ImGui.GetFont(), fontSize, rightLabel + textOffset, 0xfff9f0db, view);
+    }
+
+    private static void Viewport(ImDrawListPtr draw, Vector2 focus, Vector2 half, Vector2 lo, Vector2 hi, float scale)
+    {
+        var margin = new Vector2(2 * scale);
+        var a = Vector2.Max(lo + margin, focus - half);
+        var b = Vector2.Min(hi - margin, focus + half);
+        if (half.X >= 14 * scale && half.Y >= 10 * scale)
+        {
+            draw.AddRectFilled(a, b, 0x1865ceff);
+            draw.AddRect(a, b, Ink, 1, ImDrawFlags.None, 4 * scale);
+            draw.AddRect(a, b, Gold, 1, ImDrawFlags.None, 2 * scale);
+            return;
+        }
+
+        // For a tiny field of view show a locator, not an exaggerated rectangle.
+        var radius = new Vector2(15, 11) * scale;
+        var center = Vector2.Clamp(focus, lo + radius + margin, hi - radius - margin);
+        for (var i = 0; i < 4; i++)
+        {
+            var sign = new Vector2((i & 1) == 0 ? 1 : -1, (i & 2) == 0 ? 1 : -1);
+            var p = center + sign * radius;
+            var x = p - new Vector2(sign.X * 7 * scale, 0);
+            var y = p - new Vector2(0, sign.Y * 6 * scale);
+            draw.AddLine(p, x, Ink, 4 * scale);
+            draw.AddLine(p, y, Ink, 4 * scale);
+            draw.AddLine(p, x, Gold, 2 * scale);
+            draw.AddLine(p, y, Gold, 2 * scale);
+        }
+
+        draw.AddCircleFilled(focus, 1.6f * scale, Gold);
     }
 
     private static void Marker(ImDrawListPtr draw, Vector2 center, float scale, bool player)
