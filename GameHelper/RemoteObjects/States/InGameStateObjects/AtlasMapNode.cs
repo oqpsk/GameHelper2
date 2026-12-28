@@ -81,6 +81,9 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         /// <summary>Owner and reward for a player hideout, or null for other maps.</summary>
         public AtlasPlayerHideout? PlayerHideout { get; }
 
+        /// <summary>True for a fog placeholder rather than a revealed map widget.</summary>
+        public bool IsMistNode { get; internal init; }
+
         /// <summary>
         ///     Gets the internal map id/name read from the Atlas node metadata.
         /// </summary>

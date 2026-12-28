@@ -26,7 +26,7 @@ public sealed class HideoutSettings : IPSettings
 public sealed class HideoutTrackerCore : PCore<HideoutSettings>
 {
     private readonly RewardIndex rewards = new();
-    private readonly Dictionary<Grid, AtlasMapNode> visible = new();
+    private readonly Dictionary<int, AtlasMapNode> nodes = new();
     private string SettingsFile => Path.Join(this.DllDirectory, "config", "settings.txt");
     private bool open;
     private bool onlyStars;
@@ -57,14 +57,14 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     private void Clear()
     {
         this.rewards.Reset();
-        this.visible.Clear();
+        this.nodes.Clear();
         this.first = null;
         this.groups = [];
     }
 
     public override void DrawSettings()
     {
-        ImGui.TextWrapped(this.PluginText.T("help", "Open Hideouts on the Atlas to list current rewards. Select a player for a route."));
+        ImGui.TextWrapped(this.PluginText.T("help", "Select a linked hideout for a direct line from your current map. If the marker is off screen, the line starts at screen center."));
         TrackerUI.RouteAppearance.Edit(this.PluginText, ref this.Settings.RouteColor, ref this.Settings.RouteWidth);
         ImGui.SliderInt(this.PluginText.Label("scale", "UI scale", "Scale"), ref this.Settings.ScalePercent,
             80, 250, "%d%%", ImGuiSliderFlags.AlwaysClamp);
@@ -82,7 +82,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         }
 
         this.DrawWindows(ui.AtlasMaps);
-        if (this.rewards.Selected != null) this.DrawRoute(ui.Atlas);
+        if (this.rewards.Target is { CanGuide: true } target) this.DrawRoute(ui.Atlas, ui.AtlasMarkers, target);
     }
 
     private void DrawWindows(IReadOnlyList<AtlasMapNode> maps)
@@ -104,13 +104,13 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
 
             // GH replaces the immutable nodes on refresh, but reuses the containing list.
             var head = maps.FirstOrDefault();
-            if (!ReferenceEquals(head, this.first))
+            if (!ReferenceEquals(head, this.first) || maps.Count != this.nodes.Count)
             {
                 this.first = head;
-                this.visible.Clear();
-                foreach (var map in maps) this.visible[map.GridPosition] = map;
+                this.nodes.Clear();
+                foreach (var map in maps) this.nodes[map.Index] = map;
                 this.rewards.Update(maps.Select(m => new MapCell(m.GridPosition, m.MapId,
-                    m.State, m.PlayerHideout, m.ConnectedGridPositions)));
+                    m.State, m.PlayerHideout, m.ConnectedGridPositions, m.Index, m.IsMistNode)));
                 this.dirty = true;
             }
 
@@ -193,7 +193,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
             ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
             ImGui.TableSetupColumn(this.PluginText.T("reward", "Reward / player"), ImGuiTableColumnFlags.WidthStretch);
             ImGui.TableSetupColumn(this.PluginText.T("count", "Count"), ImGuiTableColumnFlags.WidthFixed);
-            ImGui.TableSetupColumn(this.PluginText.T("away", "Maps away"), ImGuiTableColumnFlags.WidthFixed, ImGui.GetFontSize() * 5.5f);
+            ImGui.TableSetupColumn(this.PluginText.T("away", "Steps"), ImGuiTableColumnFlags.WidthFixed, ImGui.GetFontSize() * 5.5f);
             ImGui.TableHeadersRow();
             foreach (var group in this.groups) this.DrawGroup(group);
             ImGui.EndTable();
@@ -211,12 +211,13 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     private void DrawGroup(RewardSpot[] group)
     {
         var top = group[0];
-        ImGui.PushID((int)top.Key);
+        var reward = top.Name.Length > 0 ? top.Name : this.PluginText.T("pending", "Pending");
+        ImGui.PushID($"{top.Key}:{top.Name}");
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
-        this.DrawStar(top.Key);
+        if (top.Key is short key) this.DrawStar(key);
         ImGui.TableNextColumn();
-        var expanded = ImGui.TreeNodeEx(top.Name + "###reward", ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.NoTreePushOnOpen);
+        var expanded = ImGui.TreeNodeEx(reward + "###reward", ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.NoTreePushOnOpen);
         ImGui.TableNextColumn();
         ImGui.TextUnformatted(group.Length.ToString());
         ImGui.TableNextColumn();
@@ -228,9 +229,12 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
                 ImGui.TableNextRow();
                 ImGui.TableSetColumnIndex(1);
                 var grid = spot.Grid;
-                if (ImGui.Selectable($"  {spot.Owner}  ({grid.X}, {grid.Y})###spot{grid.X},{grid.Y}",
+                ImGui.BeginDisabled(!spot.CanGuide);
+                var owner = spot.Owner.Length > 0 ? spot.Owner : "?";
+                if (ImGui.Selectable($"  {owner}  ({grid.X}, {grid.Y})###spot{grid.X},{grid.Y}",
                     grid.Equals(this.rewards.Selected), ImGuiSelectableFlags.SpanAllColumns))
                     this.rewards.Select(grid);
+                ImGui.EndDisabled();
                 ImGui.TableSetColumnIndex(3);
                 ImGui.TextUnformatted(this.Distance(spot));
             }
@@ -239,8 +243,9 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         ImGui.PopID();
     }
 
-    private string Distance(RewardSpot spot) => spot.Distance == int.MaxValue ? this.PluginText.T("unknown", "No path")
-        : spot.Distance.ToString();
+    private string Distance(RewardSpot spot) =>
+        spot.Completed ? this.PluginText.T("completed", "Completed") :
+        !spot.CanGuide ? this.PluginText.T("unknown", "No link") : spot.Distance.ToString();
 
     private void DrawStar(short key)
     {
@@ -262,44 +267,34 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         for (var i = 0; i < 10; i++) draw.AddTriangleFilled(center, Point(i), Point(i + 1), color);
     }
 
-    private void DrawRoute(UiElementBase atlas)
+    private static Vector2? Center(UiElementBase atlas, int index, nint address)
     {
+        if (index < 0 || index >= atlas.TotalChildrens || address == 0) return null;
+        var widget = atlas[index];
+        if (widget == null || widget.Address != address) return null;
+        return widget.Position + widget.Size * .5f;
+    }
+
+    private void DrawRoute(UiElementBase atlas, IReadOnlyList<PlayerMarker> markers, RewardSpot target)
+    {
+        // Read live centers while panning. Never substitute another widget at the same grid.
+        if (!this.nodes.TryGetValue(target.Index, out var node) || !node.GridPosition.Equals(target.Grid) ||
+            Center(atlas, target.Index, node.Address) is not { } end) return;
+
+        Vector2? current = null;
+        foreach (var marker in markers)
+        {
+            if (Center(atlas, marker.Index, marker.Address) is not { } anchor) continue;
+            current = this.nodes.TryGetValue(marker.MapNodeIndex, out var map) && !map.IsMistNode
+                ? Center(atlas, map.Index, map.Address) ?? anchor : anchor;
+            break;
+        }
+
+        var display = ImGui.GetIO().DisplaySize;
+        if (DirectGuide.Create(display, current, end) is not { } guide) return;
         var draw = ImGui.GetBackgroundDrawList();
         var route = new TrackerUI.RouteAppearance(this.Settings.RouteColor, this.Settings.RouteWidth);
-        var display = ImGui.GetIO().DisplaySize;
-        var radius = Math.Clamp(display.Y / 60, 16, 36);
-        Vector2? last = null;
-        foreach (var grid in this.rewards.Route())
-        {
-            if (!this.visible.TryGetValue(grid, out var map) || map.Index < 0 || map.Index >= atlas.TotalChildrens) break;
-            var widget = atlas[map.Index];
-            if (widget == null || widget.Address != map.Address) break;
-            var center = widget.Position + widget.Size * .5f;
-            if (last is { } from)
-            {
-                route.Line(draw, from, center);
-            }
-            else
-            {
-                route.Ring(draw, center, radius);
-            }
-
-            last = center;
-        }
-
-        if (last is not { } start) return;
-        if (start.X > 0 && start.Y > 0 && start.X < display.X && start.Y < display.Y)
-        {
-            route.Ring(draw, start, radius * .68f);
-            return;
-        }
-
-        // A single edge arrow points to an off-screen start without drawing across the map.
-        var half = display / 2;
-        var direction = Vector2.Normalize(start - half);
-        var edge = half - new Vector2(22);
-        var tip = half + direction * MathF.Min(edge.X / MathF.Max(.001f, MathF.Abs(direction.X)),
-            edge.Y / MathF.Max(.001f, MathF.Abs(direction.Y)));
-        route.Arrow(draw, tip, direction);
+        route.Line(draw, guide.Start, guide.End);
+        route.Ring(draw, guide.End, Math.Clamp(display.Y / 60, 16, 36));
     }
 }

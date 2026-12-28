@@ -34,7 +34,9 @@ foreach ($tracker in 'HideoutTracker', 'RecruitTracker') {
     foreach ($symbol in 'RouteAppearance','RouteWidth','RouteColor') {
         if (!$code.Contains($symbol)) { throw "Missing $tracker $symbol" }
     }
-    if ($tracker -eq 'HideoutTracker' -and !$code.Contains('ScalePercent')) { throw 'Missing hideout scale' }
+    if ($tracker -eq 'HideoutTracker' -and (!$code.Contains('ScalePercent') -or !$code.Contains('DirectGuide') -or !$code.Contains('get_IsMistNode'))) {
+        throw 'Missing hideout scale, direct line or fog checks'
+    }
     if (Test-Path (Join-Path $root 'plugin.json')) { throw "Unexpected external updater for $tracker" }
     $english = Get-Content -Raw -Encoding UTF8 (Join-Path $root 'Localization/en-US.json') | ConvertFrom-Json -AsHashtable
     if (!$english['route.color'] -or !$english['route.width']) { throw "Missing $tracker route settings" }

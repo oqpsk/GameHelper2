@@ -669,7 +669,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
                     continue;
                 }
 
-                var map = ReadAtlasMapNode(i, nodeUi, connections);
+                var map = ReadAtlasMapNode(i, nodeUi, connections, fpMasked == (AtlasMistNodeFp & ~IsVisibleMask));
                 if (map != null)
                 {
                     maps.Add(map);
@@ -721,7 +721,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         private static AtlasMapNode? ReadAtlasMapNode(
             int index,
             UiElementBase nodeUi,
-            Dictionary<StdTuple2D<int>, List<StdTuple2D<int>>> connections)
+            Dictionary<StdTuple2D<int>, List<StdTuple2D<int>>> connections,
+            bool isMistNode)
         {
             var nodeAddr = nodeUi.Address;
             if (nodeAddr == IntPtr.Zero)
@@ -773,7 +774,10 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
                 contentTokens,
                 badgeContentIds,
                 connections.TryGetValue(gridPosition, out var connected) ? connected : [],
-                mapId == "PlayerAtlasHideout" ? ReadPlayerHideout(nodeAddr) : null);
+                mapId == "PlayerAtlasHideout" ? ReadPlayerHideout(nodeAddr) : null)
+            {
+                IsMistNode = isMistNode,
+            };
         }
 
         private static AtlasPlayerHideout ReadPlayerHideout(IntPtr nodeAddr)

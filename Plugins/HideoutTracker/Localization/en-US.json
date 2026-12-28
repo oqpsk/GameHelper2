@@ -1,6 +1,6 @@
 {
   "plugin.description": "Find player hideouts by reward on the Atlas and show one selected route.",
-  "help": "Open Hideouts on the Atlas to list current rewards. Select a player for a route.",
+  "help": "Select a linked hideout for a direct line from your current map. If the marker is off screen, the line starts at screen center.",
   "button": "Hideouts",
   "title": "Hideout rewards",
   "search": "Reward or player",
@@ -10,10 +10,12 @@
   "none": "No matches. Check the search and favorites filter.",
   "reward": "Reward / player",
   "count": "Count",
-  "away": "Maps away",
-  "unknown": "No path",
+  "away": "Steps",
+  "unknown": "No link",
   "route.color": "Route color",
   "route.width": "Line width",
   "current": "{0} hideouts",
-  "scale": "UI scale"
+  "scale": "UI scale",
+  "pending": "Pending",
+  "completed": "Completed"
 }
