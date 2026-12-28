@@ -27,7 +27,9 @@ Conquerors defaults to Edge tanks (Auto) on first launch after upgrading. Choose
 
 Conquerors includes Shift (beta 2.1) with per-card counts, attrition estimates, siege slots and manual power correction. Minimum uses whole stacks. Balanced allows extra power, and Maximum prioritizes combat. Ranged stacks stay in back unless the entry requirement forces them forward.
 
-Full Release build and synthetic map and army tests passed. In-game behavior has not been verified for this release.
+Use this fork's latest ZIP for future upgrades. The in-app GameHelper updater targets the official Gordin release and can replace custom features.
+
+Full Release build and synthetic map, Atlas and army tests passed. In-game behavior has not been verified for this release.
 Extract the ZIP to a new folder and start GameHelper/Launcher.exe. Requires .NET 10 Desktop Runtime x64.
 
 [Build log](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"

@@ -4,7 +4,9 @@
 
 Unofficial controller builds based on [Gordin/GameHelper2](https://github.com/Gordin/GameHelper2). Extract to a new folder and start `GameHelper/Launcher.exe`. Install the .NET 10 Desktop Runtime for Windows x64 if needed. The ZIP contains no personal settings. Use the adjacent SHA256 file to verify the download.
 
-The controller map fix is based on [PR #10](https://github.com/Gordin/GameHelper2/pull/10). Starting with v3.0.8-controller-r2 the resolver checks the PoE2 1.0 controller HUD first, including after switching from keyboard in the same area. The resolver was checked against a live game. Automated tests use synthetic UI data. See the [manual checklist](../Tests/MapUiResolver.Tests/README.md) for rendering checks.
+Radar, the large map and minimap resolver, and their tests follow the upstream tag unchanged. The controller fix from [PR #10](https://github.com/Gordin/GameHelper2/pull/10) landed upstream in 3.0.13. Version 3.1.0 also handles moved HUD layers. The fork tests controller Atlas tabs separately in [ControllerAtlas.Tests](../Tests/ControllerAtlas.Tests).
+
+**Updating this build** — Use the ZIP link above. The in-app GameHelper updater introduced in 3.1.0 installs official Gordin releases. Keep automatic GameHelper downloads off to retain the fork's custom features. Plugin updates are separate.
 
 The Conquerors planner also reads selected endgame encounters on the world map with a controller or keyboard and mouse. Select the encounter, then open the army panel. The planner checks the enemy power against the displayed total before suggesting a formation. If the common Chinese font range lacks characters in a name, it loads the full Chinese range for the session without changing saved settings.
 

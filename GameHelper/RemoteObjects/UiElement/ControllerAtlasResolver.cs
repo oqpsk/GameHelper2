@@ -10,10 +10,12 @@ namespace GameHelper.RemoteObjects.UiElement
     /// <summary>Finds the live controller world map without opening or traversing the Atlas nodes.</summary>
     internal static class ControllerAtlasResolver
     {
+        internal delegate bool TryReadMemory<T>(IntPtr address, out T value) where T : unmanaged;
+
         internal static IntPtr FindWorldMap(
             IntPtr root,
-            MapUiResolver.TryReadMemory<UiElementBaseOffset> readElement,
-            MapUiResolver.TryReadMemory<IntPtr> readPointer)
+            TryReadMemory<UiElementBaseOffset> readElement,
+            TryReadMemory<IntPtr> readPointer)
         {
             if (root == IntPtr.Zero || !readElement(root, out var ui) || ui.Self != root)
                 return IntPtr.Zero;

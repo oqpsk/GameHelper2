@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+dotnet run --project Tests/ControllerAtlas.Tests -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json
+if ($LASTEXITCODE -ne 0) { throw "Controller Atlas tests failed" }
 dotnet run --project Tests/Conquerors.Reader.Tests -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json
 if ($LASTEXITCODE -ne 0) { throw "Conquerors reader tests failed" }
 if (Test-Path Plugins/PoBCompare/PoBCompare.csproj) {
