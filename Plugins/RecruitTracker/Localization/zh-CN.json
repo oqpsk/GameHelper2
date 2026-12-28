@@ -5,7 +5,7 @@
   "settings.label_starred": "只标注已收藏的兵种",
   "settings.label_offset": "标签高度偏移",
   "settings.hide_completed": "隐藏已完成的哨站",
-  "settings.star_color": "收藏与路线颜色",
+  "settings.star_color": "收藏颜色",
   "settings.veteran_color": "老兵颜色",
   "settings.elite_color": "精英颜色",
   "settings.faction": "我的阵营",
@@ -36,5 +36,7 @@
   "settings.show_button": "显示招募窗口开关按钮",
   "window.button": "招募",
   "window.button_open": "打开招募窗口",
-  "window.button_close": "关闭招募窗口"
+  "window.button_close": "关闭招募窗口",
+  "route.color": "路线颜色",
+  "route.width": "线条粗细"
 }

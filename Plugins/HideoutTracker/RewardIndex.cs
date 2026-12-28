@@ -12,63 +12,45 @@ internal readonly record struct MapCell(Grid Grid, string Id, AtlasMapNodeState 
 
 internal sealed record RewardSpot(Grid Grid, short Key, string Name, string Owner)
 {
-    public bool Loaded { get; set; }
     public int Distance { get; set; } = int.MaxValue;
 }
 
-// Retain only reward summaries between regions. Never keep a route through unloaded nodes.
+// Rebuild exclusively from the same current Atlas snapshot used by Atlas2.
 internal sealed class RewardIndex
 {
     private readonly Dictionary<Grid, RewardSpot> spots = new();
     private readonly Dictionary<Grid, Grid> previous = new();
-    private string character = string.Empty;
     public Grid? Selected { get; private set; }
     public int Count => this.spots.Count;
-    public int LoadedCount => this.spots.Values.Count(s => s.Loaded);
 
-    public void Reset(string name = "")
+    public void Reset()
     {
-        this.character = name;
         this.spots.Clear();
         this.previous.Clear();
         this.Selected = null;
     }
 
     public void Select(Grid? grid) => this.Selected = grid is { } target &&
-        this.spots.TryGetValue(target, out var spot) && spot.Loaded && !target.Equals(this.Selected)
-            ? target : null;
+        this.spots.ContainsKey(target) && !target.Equals(this.Selected) ? target : null;
 
-    public void Update(string name, IEnumerable<MapCell> snapshot, bool routes)
+    public void Update(IEnumerable<MapCell> snapshot)
     {
-        if (this.character != name) this.Reset(name);
-        this.previous.Clear();
-        foreach (var spot in this.spots.Values)
+        var selected = this.Selected is { } grid ? this.spots.GetValueOrDefault(grid) : null;
+        this.Reset();
+        var graph = new Dictionary<Grid, MapCell>();
+        foreach (var cell in snapshot) graph[cell.Grid] = cell;
+        foreach (var cell in graph.Values)
         {
-            spot.Loaded = false;
-            spot.Distance = int.MaxValue;
-        }
-
-        var graph = routes ? new Dictionary<Grid, MapCell>() : null;
-        foreach (var cell in snapshot)
-        {
-            var grid = cell.Grid;
-            if (graph != null) graph[grid] = cell;
             if (cell.Id != "PlayerAtlasHideout" || cell.State == AtlasMapNodeState.CompletedBase ||
                 cell.Hideout is not { RewardKey: short key } reward || string.IsNullOrWhiteSpace(reward.RewardName))
-            {
-                this.spots.Remove(grid);
                 continue;
-            }
 
-            if (this.spots.TryGetValue(grid, out var old) && grid.Equals(this.Selected) &&
-                (old.Key != key || old.Owner != reward.Owner))
-                this.Selected = null;
-            this.spots[grid] = new(grid, key, reward.RewardName, reward.Owner) { Loaded = true };
+            this.spots[cell.Grid] = new(cell.Grid, key, reward.RewardName, reward.Owner);
+            if (selected != null && selected.Grid.Equals(cell.Grid) && selected.Key == key && selected.Owner == reward.Owner)
+                this.Selected = cell.Grid;
         }
 
-        if (this.Selected is { } current && (!routes || !this.spots.TryGetValue(current, out var entry) || !entry.Loaded))
-            this.Selected = null;
-        if (graph == null || this.spots.Count == 0) return;
+        if (this.spots.Count == 0) return;
 
         // One breadth-first walk from all currently accessible maps. Reactor is a dead end.
         var queue = new Queue<(Grid Grid, int Distance)>();
@@ -109,9 +91,9 @@ internal sealed class RewardIndex
                 (s.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                  s.Owner.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .GroupBy(s => s.Key)
-            .Select(g => g.OrderBy(s => s.Distance).ThenByDescending(s => s.Loaded)
+            .Select(g => g.OrderBy(s => s.Distance)
                 .ThenBy(s => s.Owner).ThenBy(s => s.Grid.X).ThenBy(s => s.Grid.Y).ToArray())
             .OrderByDescending(g => stars.Contains(g[0].Key))
-            .ThenBy(g => g[0].Distance).ThenByDescending(g => g[0].Loaded).ThenBy(g => g[0].Name);
+            .ThenBy(g => g[0].Distance).ThenBy(g => g[0].Name);
     }
 }

@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\RouteAppearance.cs" Link="RouteAppearance.cs" />
     <InternalsVisibleTo Include="HideoutTracker.Tests" />
     <ProjectReference Include="..\..\GameHelper\GameHelper.csproj">
       <Private>false</Private>

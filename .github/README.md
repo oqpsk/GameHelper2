@@ -14,13 +14,13 @@ Conquerors defaults to **Edge tanks** for two defensive stacks on the same outer
 
 ## Player hideout rewards
 
-HideoutTracker works independently of Atlas2 and RecruitTracker. Open Hideouts on the Atlas, star or search rewards, expand a reward and click a player to show a single route. Close the list to clear it. Pan to discover more regions. Unloaded locations stay listed for this character during the session and cannot be routed until reloaded. Both input modes use the mouse for list controls. Only favorite reward IDs are saved to disk.
+HideoutTracker lists all reward hideouts in the current GH Atlas snapshot, including loaded nodes outside the viewport. No history or Atlas2 required. Click a player for a route. Use the minus and plus buttons for 80–250% scaling (default 140%). Both input modes use the mouse for list controls.
 
 ## Recruitment outposts
 
 Enable **RecruitTracker** in Plugins and open the Atlas with either input mode. The **Recruits** button, filters, favourites and route selection use the mouse. The overlay follows GameHelper's language. Soldier names follow the game. When the common Chinese range is selected, enabling RecruitTracker loads the full Chinese range for the session without changing settings.
 
-The ZIP bundles [APXEOLOG's RecruitTracker 1.0.2](https://github.com/APXEOLOG/GameHelper2-RecruitTracker/releases/tag/v1.0.2) under its MIT license. Its DLL and update manifest are unchanged. This build adds zh-CN and zh-Hant language files. Updating the plugin separately may replace these files.
+This build includes a customized [RecruitTracker 1.0.2](https://github.com/APXEOLOG/GameHelper2-RecruitTracker/tree/v1.0.2) by APXEOLOG (MIT). Both trackers ship with this fork and update with its ZIP. Each has independent route color and line width controls under Plugins. RecruitTracker defaults to cyan and HideoutTracker to pink with dark outlines.
 
 ## Release workflow
 

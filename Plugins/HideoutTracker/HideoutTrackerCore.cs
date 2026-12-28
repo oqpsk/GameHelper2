@@ -8,7 +8,6 @@ using System.Numerics;
 using GameHelper;
 using GameHelper.Plugin;
 using GameHelper.RemoteEnums;
-using GameHelper.RemoteObjects.Components;
 using GameHelper.RemoteObjects.States.InGameStateObjects;
 using GameHelper.RemoteObjects.UiElement;
 using GameHelper.Utils;
@@ -19,6 +18,9 @@ using Grid = GameOffsets.Natives.StdTuple2D<int>;
 public sealed class HideoutSettings : IPSettings
 {
     public HashSet<short> Favorites = new();
+    public Vector4 RouteColor = new(1f, .12f, .75f, 1f);
+    public int RouteWidth = 6;
+    public int ScalePercent = 140;
 }
 
 public sealed class HideoutTrackerCore : PCore<HideoutSettings>
@@ -30,9 +32,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     private bool onlyStars;
     private string filter = string.Empty;
     private AtlasMapNode? first;
-    private string character = string.Empty;
     private bool dirty = true;
-    private bool refresh = true;
     private RewardSpot[][] groups = [];
 
     public override void OnEnable(bool isGameOpened)
@@ -60,13 +60,14 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         this.visible.Clear();
         this.first = null;
         this.groups = [];
-        this.refresh = true;
     }
 
     public override void DrawSettings()
     {
-        ImGui.TextWrapped(this.PluginText.T("help", "Open Hideouts on the Atlas. Pan to remember more regions for this character. Click a player to show one route. Closing the list clears the route."));
-        if (ImGui.Button(this.PluginText.Label("reset", "Forget seen hideouts", "forget"))) this.Clear();
+        ImGui.TextWrapped(this.PluginText.T("help", "Open Hideouts on the Atlas to list current rewards. Select a player for a route."));
+        TrackerUI.RouteAppearance.Edit(this.PluginText, ref this.Settings.RouteColor, ref this.Settings.RouteWidth);
+        ImGui.SliderInt(this.PluginText.Label("scale", "UI scale", "Scale"), ref this.Settings.ScalePercent,
+            80, 250, "%d%%", ImGuiSliderFlags.AlwaysClamp);
     }
 
     public override void DrawUI()
@@ -76,44 +77,51 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         if (Core.States.GameCurrentState != GameStateTypes.InGameState || ui.Address == 0 ||
             ui.Atlas.Address == 0 || !ui.Atlas.IsVisible)
         {
-            if (this.first != null)
+            if (this.first != null) this.Clear();
+            return;
+        }
+
+        this.DrawWindows(ui.AtlasMaps);
+        if (this.rewards.Selected != null) this.DrawRoute(ui.Atlas);
+    }
+
+    private void DrawWindows(IReadOnlyList<AtlasMapNode> maps)
+    {
+        // Scope the scale to this plugin, including its title and toggle. PopFont rebinds the shared font.
+        var font = ImGui.GetFont();
+        var original = font.Scale;
+        var scale = Math.Clamp(this.Settings.ScalePercent, 80, 250) / 100f;
+        font.Scale = original * scale;
+        ImGui.PushFont(font);
+        try
+        {
+            this.DrawToggle();
+            if (!this.open)
             {
-                this.first = null;
-                this.visible.Clear();
-                this.rewards.Select(null);
+                if (this.first != null) this.Clear();
+                return;
             }
 
-            return;
-        }
-
-        this.DrawToggle();
-        var maps = ui.AtlasMaps;
-        // The host reuses the list but replaces its immutable nodes on each refresh.
-        var head = maps.FirstOrDefault();
-        if (this.refresh || !ReferenceEquals(head, this.first))
-        {
-            this.refresh = false;
-            this.first = head;
-            if (state.CurrentAreaInstance.Player.TryGetComponent<Player>(out var player) &&
-                !string.IsNullOrEmpty(player.Name)) this.character = player.Name;
-
-            this.visible.Clear();
-            if (this.open)
+            // GH replaces the immutable nodes on refresh, but reuses the containing list.
+            var head = maps.FirstOrDefault();
+            if (!ReferenceEquals(head, this.first))
+            {
+                this.first = head;
+                this.visible.Clear();
                 foreach (var map in maps) this.visible[map.GridPosition] = map;
+                this.rewards.Update(maps.Select(m => new MapCell(m.GridPosition, m.MapId,
+                    m.State, m.PlayerHideout, m.ConnectedGridPositions)));
+                this.dirty = true;
+            }
 
-            this.rewards.Update(this.character, maps.Select(m => new MapCell(m.GridPosition,
-                m.MapId, m.State, m.PlayerHideout, m.ConnectedGridPositions)), this.open);
-            this.dirty = true;
+            this.DrawList(scale);
+            if (!this.open) this.Clear();
         }
-
-        if (!this.open)
+        finally
         {
-            this.dirty = false;
-            return;
+            font.Scale = original;
+            ImGui.PopFont();
         }
-
-        this.DrawList();
-        if (this.rewards.Selected != null) this.DrawRoute(ui.Atlas);
     }
 
     private void DrawToggle()
@@ -126,32 +134,41 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
             ImGui.Button(this.PluginText.Label("button", "Hideouts", "toggle")))
         {
             this.open = !this.open;
-            this.refresh = true;
             this.rewards.Select(null);
         }
 
         ImGui.End();
     }
 
-    private void DrawList()
+    private void DrawList(float scale)
     {
-        ImGui.SetNextWindowSize(new Vector2(445, 355), ImGuiCond.FirstUseEver);
+        var screen = ImGui.GetIO().DisplaySize;
+        var limit = Vector2.Max(new Vector2(240, 140), screen - new Vector2(32, 100));
+        var minimum = Vector2.Min(limit, new Vector2(400, 230) * scale);
+        ImGui.SetNextWindowSize(Vector2.Min(limit, new Vector2(485, 360) * scale), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowPos(new Vector2(ImGui.GetIO().DisplaySize.X - 28, 110), ImGuiCond.FirstUseEver, new Vector2(1, 0));
-        ImGui.SetNextWindowSizeConstraints(new Vector2(340, 175), new Vector2(float.MaxValue));
+        ImGui.SetNextWindowSizeConstraints(minimum, limit);
         if (!ImGui.Begin(this.PluginText.Title("title", "Hideout rewards", "HideoutTrackerList"), ref this.open,
             ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing) || !this.open)
         {
-            this.rewards.Select(null);
-            this.visible.Clear();
             ImGui.End();
             return;
         }
 
+        var position = ImGui.GetWindowPos();
+        var clamped = Vector2.Clamp(position, Vector2.Zero, Vector2.Max(Vector2.Zero, screen - ImGui.GetWindowSize()));
+        if (position != clamped) ImGui.SetWindowPos(clamped);
         ImGui.SetNextItemWidth(Math.Max(100, ImGui.GetContentRegionAvail().X * 0.58f));
         this.dirty |= ImGui.InputTextWithHint("##find", this.PluginText.T("search", "Reward or player"), ref this.filter, 128);
         ImGui.SameLine();
         this.dirty |= ImGui.Checkbox(this.PluginText.Label("favorites", "Favorites only", "stars"), ref this.onlyStars);
-        ImGui.TextDisabled(this.PluginText.F("seen", "{0} loaded / {1} seen", this.rewards.LoadedCount, this.rewards.Count));
+        ImGui.TextDisabled(this.PluginText.F("current", "{0} hideouts", this.rewards.Count));
+        ImGui.SameLine();
+        if (ImGui.SmallButton("-##smaller")) this.ScaleBy(-10);
+        ImGui.SameLine();
+        ImGui.TextUnformatted($"{Math.Clamp(this.Settings.ScalePercent, 80, 250)}%");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("+##larger")) this.ScaleBy(10);
         if (this.rewards.Selected != null)
         {
             ImGui.SameLine();
@@ -168,7 +185,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
 
         if (this.groups.Length == 0)
             ImGui.TextWrapped(this.rewards.Count == 0
-                ? this.PluginText.T("empty", "No reward hideouts seen yet. Pan the Atlas to load more regions.")
+                ? this.PluginText.T("empty", "No hideout rewards in the current Atlas data.")
                 : this.PluginText.T("none", "No matches. Check the search and favorites filter."));
         else if (ImGui.BeginTable("##rewards", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY))
         {
@@ -183,6 +200,12 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         }
 
         ImGui.End();
+    }
+
+    private void ScaleBy(int delta)
+    {
+        this.Settings.ScalePercent = Math.Clamp(this.Settings.ScalePercent + delta, 80, 250);
+        this.SaveSettings();
     }
 
     private void DrawGroup(RewardSpot[] group)
@@ -205,11 +228,9 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
                 ImGui.TableNextRow();
                 ImGui.TableSetColumnIndex(1);
                 var grid = spot.Grid;
-                ImGui.BeginDisabled(!spot.Loaded);
                 if (ImGui.Selectable($"  {spot.Owner}  ({grid.X}, {grid.Y})###spot{grid.X},{grid.Y}",
                     grid.Equals(this.rewards.Selected), ImGuiSelectableFlags.SpanAllColumns))
                     this.rewards.Select(grid);
-                ImGui.EndDisabled();
                 ImGui.TableSetColumnIndex(3);
                 ImGui.TextUnformatted(this.Distance(spot));
             }
@@ -218,8 +239,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         ImGui.PopID();
     }
 
-    private string Distance(RewardSpot spot) => !spot.Loaded ? this.PluginText.T("cached", "Off map")
-        : spot.Distance == int.MaxValue ? this.PluginText.T("unknown", "No path")
+    private string Distance(RewardSpot spot) => spot.Distance == int.MaxValue ? this.PluginText.T("unknown", "No path")
         : spot.Distance.ToString();
 
     private void DrawStar(short key)
@@ -245,7 +265,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     private void DrawRoute(UiElementBase atlas)
     {
         var draw = ImGui.GetBackgroundDrawList();
-        var gold = ImGuiHelper.Color(new Vector4(1f, .79f, .16f, 1f));
+        var route = new TrackerUI.RouteAppearance(this.Settings.RouteColor, this.Settings.RouteWidth);
         var display = ImGui.GetIO().DisplaySize;
         var radius = Math.Clamp(display.Y / 60, 16, 36);
         Vector2? last = null;
@@ -257,13 +277,11 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
             var center = widget.Position + widget.Size * .5f;
             if (last is { } from)
             {
-                draw.AddLine(from, center, 0xBD000000, 6);
-                draw.AddLine(from, center, gold, 3);
+                route.Line(draw, from, center);
             }
             else
             {
-                draw.AddCircle(center, radius, 0xDE000000, 36, 6);
-                draw.AddCircle(center, radius, gold, 36, 3);
+                route.Ring(draw, center, radius);
             }
 
             last = center;
@@ -272,7 +290,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         if (last is not { } start) return;
         if (start.X > 0 && start.Y > 0 && start.X < display.X && start.Y < display.Y)
         {
-            draw.AddCircle(start, radius * .68f, gold, 32, 2);
+            route.Ring(draw, start, radius * .68f);
             return;
         }
 
@@ -282,8 +300,6 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         var edge = half - new Vector2(22);
         var tip = half + direction * MathF.Min(edge.X / MathF.Max(.001f, MathF.Abs(direction.X)),
             edge.Y / MathF.Max(.001f, MathF.Abs(direction.Y)));
-        var tail = tip - direction * 18;
-        var side = new Vector2(-direction.Y, direction.X) * 9;
-        draw.AddTriangleFilled(tip, tail + side, tail - side, gold);
+        route.Arrow(draw, tip, direction);
     }
 }

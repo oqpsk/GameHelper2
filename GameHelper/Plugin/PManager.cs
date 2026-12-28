@@ -244,7 +244,8 @@ namespace GameHelper.Plugin
                 {
                     if (!PluginMetadataByName.TryGetValue(x.Name, out var metadata))
                     {
-                        metadata = new PluginMetadata { Enable = x.Manifest == null };
+                        // Preserve the opt-in default of the previously external RecruitTracker.
+                        metadata = new PluginMetadata { Enable = x.Manifest == null && x.Name != "RecruitTracker" };
                         PluginMetadataByName[x.Name] = metadata;
                     }
 
