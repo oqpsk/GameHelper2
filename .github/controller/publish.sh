@@ -21,6 +21,8 @@ if ! gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft-s
     gh release create "$tag" --draft --verify-tag --title "GameHelper2 $tag (Windows x64)" \
         --notes "Unofficial controller build based on [Gordin/GameHelper2 $TAG](https://github.com/Gordin/GameHelper2/releases/tag/$TAG) ($UPSTREAM_SHA).
 
+HideoutTracker works independently of Atlas2 and RecruitTracker. Open Hideouts on the Atlas, star or search rewards, expand a reward and click a player to show a single route. Close the list to clear it. Pan to discover more regions. Unloaded locations stay listed for this character during the session and cannot be routed until reloaded.
+
 Includes [RecruitTracker 1.0.2](https://github.com/APXEOLOG/GameHelper2-RecruitTracker) by APXEOLOG (MIT) with Simplified and Traditional Chinese translations. Enable RecruitTracker and open the Atlas in controller or keyboard mode. Use the mouse for window controls.
 
 Conquerors defaults to Edge tanks (Auto) on first launch after upgrading. Choose Auto, Left or Right to place two stacks in one outer lane at the lowest qualifying power. On controller or keyboard, select a battle on the world map and open your army to include reserves. Set the recommended counts in game.

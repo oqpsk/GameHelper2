@@ -12,6 +12,10 @@ The Conquerors planner also reads selected endgame encounters on the world map w
 
 Conquerors defaults to **Edge tanks** for two defensive stacks on the same outer lane. Choose Auto, Left or Right and adjust counts in game. Select **Balanced** for an extra power budget or **Maximum** for unrestricted combat scoring. Ranged and thrown troops stay in the back unless the entry threshold requires more. See the [planner guide](../Plugins/Conquerors/README.md#strategy).
 
+## Player hideout rewards
+
+HideoutTracker works independently of Atlas2 and RecruitTracker. Open Hideouts on the Atlas, star or search rewards, expand a reward and click a player to show a single route. Close the list to clear it. Pan to discover more regions. Unloaded locations stay listed for this character during the session and cannot be routed until reloaded. Both input modes use the mouse for list controls. Only favorite reward IDs are saved to disk.
+
 ## Recruitment outposts
 
 Enable **RecruitTracker** in Plugins and open the Atlas with either input mode. The **Recruits** button, filters, favourites and route selection use the mouse. The overlay follows GameHelper's language. Soldier names follow the game. When the common Chinese range is selected, enabling RecruitTracker loads the full Chinese range for the session without changing settings.

@@ -3,6 +3,8 @@ dotnet run --project Tests/ControllerAtlas.Tests -c Release -p:RestoreSources=ht
 if ($LASTEXITCODE -ne 0) { throw "Controller Atlas tests failed" }
 dotnet run --project Tests/Conquerors.Reader.Tests -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json
 if ($LASTEXITCODE -ne 0) { throw "Conquerors reader tests failed" }
+dotnet run --project Tests/HideoutTracker.Tests -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json
+if ($LASTEXITCODE -ne 0) { throw "HideoutTracker tests failed" }
 if (Test-Path Plugins/PoBCompare/PoBCompare.csproj) {
     foreach ($name in @('PoBCompare.dll','Worker/PobWorker.dll','Worker/compare.lua','Worker/gear.lua')) {
         if (!(Test-Path "GameHelper/bin/Release/net10.0-windows/win-x64/Plugins/PoBCompare/$name")) { throw "Missing PoBCompare output: $name" }
@@ -10,7 +12,7 @@ if (Test-Path Plugins/PoBCompare/PoBCompare.csproj) {
 }
 $build = Resolve-Path 'GameHelper/bin/Release/net10.0-windows/win-x64'
 $archive = 'GameHelper2-Controller-win-x64.zip'
-foreach ($file in @('GameHelper.exe', 'GameHelper.dll', 'GameOffsets.dll', 'Launcher.exe', 'Plugins/Radar/Radar.dll', 'Plugins/Conquerors/Conquerors.dll', 'cimgui.dll')) {
+foreach ($file in @('GameHelper.exe', 'GameHelper.dll', 'GameOffsets.dll', 'Launcher.exe', 'Plugins/Radar/Radar.dll', 'Plugins/HideoutTracker/HideoutTracker.dll', 'Plugins/Conquerors/Conquerors.dll', 'cimgui.dll')) {
     if (!(Test-Path -LiteralPath (Join-Path $build $file) -PathType Leaf)) {
         throw "Missing build output: $file"
     }
@@ -25,6 +27,14 @@ foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
     $labels = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $plugin "Localization/$language.json") | ConvertFrom-Json
     if (!$labels.'controller.tip') { throw "Missing controller hint in $language" }
     if (!$labels.'strategy.edge') { throw "Missing Edge tanks label in $language" }
+}
+$hideouts = Join-Path $stage.FullName 'GameHelper/Plugins/HideoutTracker/Localization'
+$english = Get-Content -Raw -Encoding UTF8 (Join-Path $hideouts 'en-US.json') | ConvertFrom-Json -AsHashtable
+foreach ($language in 'zh-CN', 'zh-Hant') {
+    $translated = Get-Content -Raw -Encoding UTF8 (Join-Path $hideouts "$language.json") | ConvertFrom-Json -AsHashtable
+    foreach ($key in $english.Keys) {
+        if (!$translated[$key]) { throw "Missing HideoutTracker $language label $key" }
+    }
 }
 # Keep the author's updater manifest, MIT license and unmodified DLL together.
 $recruits = Join-Path $stage.FullName 'GameHelper/Plugins/RecruitTracker'

@@ -1,0 +1,18 @@
+{
+  "plugin.description": "Find player hideouts by reward on the Atlas and show one selected route.",
+  "help": "Open Hideouts on the Atlas. Pan to remember more regions for this character. Click a player to show one route. Closing the list clears the route.",
+  "reset": "Forget seen hideouts",
+  "button": "Hideouts",
+  "title": "Hideout rewards",
+  "search": "Reward or player",
+  "favorites": "Favorites only",
+  "seen": "{0} loaded / {1} seen",
+  "clear": "Clear route",
+  "empty": "No reward hideouts seen yet. Pan the Atlas to load more regions.",
+  "none": "No matches. Check the search and favorites filter.",
+  "reward": "Reward / player",
+  "count": "Count",
+  "away": "Maps away",
+  "cached": "Off map",
+  "unknown": "No path"
+}
