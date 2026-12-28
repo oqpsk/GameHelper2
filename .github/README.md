@@ -14,6 +14,8 @@ Conquerors defaults to **Edge tanks** for two defensive stacks on the same outer
 
 ## Player hideout rewards
 
+AtlasMinimap adds a click-through overview while the Atlas is open, independent of Atlas2. A gold frame follows the view. A cyan ring marks your current map when available, otherwise a grey diamond marks the starting view. Only loaded nodes are mapped, and the overview resets on close. Adjust size, position and opacity in plugin settings.
+
 HideoutTracker lists current player hideouts from the same Atlas data as Atlas2, including incomplete reward records. Completed hideouts are hidden. Panning can load more regions. The list only includes loaded areas, and short refresh gaps preserve the selected destination. Unlinked targets are listed without active guidance. Click a connected player to draw a single line from your current map to the hideout. If the marker is missing or off screen, the line starts at screen center. Both trackers add directional arrows along visible lines. Use the minus and plus buttons in either window for independent 80–250% scaling (default 140%). Both input modes use the mouse for list controls.
 
 ## Recruitment outposts

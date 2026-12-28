@@ -3,6 +3,8 @@ dotnet run --project Tests/ControllerAtlas.Tests -c Release -p:RestoreSources=ht
 if ($LASTEXITCODE -ne 0) { throw "Controller Atlas tests failed" }
 dotnet run --project Tests/Conquerors.Reader.Tests -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json
 if ($LASTEXITCODE -ne 0) { throw "Conquerors reader tests failed" }
+dotnet run --project Tests/AtlasMinimap.Tests -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json
+if ($LASTEXITCODE -ne 0) { throw "AtlasMinimap tests failed" }
 dotnet run --project Tests/HideoutTracker.Tests -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json
 if ($LASTEXITCODE -ne 0) { throw "HideoutTracker tests failed" }
 if (Test-Path Plugins/PoBCompare/PoBCompare.csproj) {
@@ -12,7 +14,7 @@ if (Test-Path Plugins/PoBCompare/PoBCompare.csproj) {
 }
 $build = Resolve-Path 'GameHelper/bin/Release/net10.0-windows/win-x64'
 $archive = 'GameHelper2-Controller-win-x64.zip'
-foreach ($file in @('GameHelper.exe', 'GameHelper.dll', 'GameOffsets.dll', 'Launcher.exe', 'Plugins/Radar/Radar.dll', 'Plugins/HideoutTracker/HideoutTracker.dll', 'Plugins/RecruitTracker/RecruitTracker.dll', 'Plugins/RecruitTracker/LICENSE', 'Plugins/Conquerors/Conquerors.dll', 'cimgui.dll')) {
+foreach ($file in @('GameHelper.exe', 'GameHelper.dll', 'GameOffsets.dll', 'Launcher.exe', 'Plugins/Radar/Radar.dll', 'Plugins/AtlasMinimap/AtlasMinimap.dll', 'Plugins/HideoutTracker/HideoutTracker.dll', 'Plugins/RecruitTracker/RecruitTracker.dll', 'Plugins/RecruitTracker/LICENSE', 'Plugins/Conquerors/Conquerors.dll', 'cimgui.dll')) {
     if (!(Test-Path -LiteralPath (Join-Path $build $file) -PathType Leaf)) {
         throw "Missing build output: $file"
     }
@@ -27,6 +29,13 @@ foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
     $labels = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $plugin "Localization/$language.json") | ConvertFrom-Json
     if (!$labels.'controller.tip') { throw "Missing controller hint in $language" }
     if (!$labels.'strategy.edge') { throw "Missing Edge tanks label in $language" }
+}
+$mini = Join-Path $stage.FullName 'GameHelper/Plugins/AtlasMinimap'
+foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
+    $labels = Get-Content -Raw -Encoding UTF8 (Join-Path $mini "Localization/$language.json") | ConvertFrom-Json -AsHashtable
+    foreach ($key in 'plugin.description','help','scale','x','y','opacity','links','player','start','view') {
+        if (!$labels[$key]) { throw "Missing AtlasMinimap $language label $key" }
+    }
 }
 foreach ($tracker in 'HideoutTracker', 'RecruitTracker') {
     $root = Join-Path $stage.FullName "GameHelper/Plugins/$tracker"

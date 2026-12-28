@@ -1,0 +1,12 @@
+{
+  "plugin.description": "Show a compact overview of loaded Atlas maps and the current viewport.",
+  "help": "Open the Atlas to see loaded maps. The gold frame follows your view. The cyan ring marks your map, or a grey diamond marks the starting view if no player marker is available.",
+  "scale": "Size",
+  "x": "Horizontal position",
+  "y": "Vertical position",
+  "opacity": "Background opacity",
+  "links": "Show connections",
+  "player": "Your map",
+  "start": "Initial view",
+  "view": "Viewport"
+}

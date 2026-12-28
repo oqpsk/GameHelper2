@@ -26,7 +26,7 @@ namespace GameHelper.Plugin
         // Reserve these even if the user deleted a bundled plugin directory.
         private static readonly HashSet<string> Bundled = new(StringComparer.OrdinalIgnoreCase)
         {
-            "Atlas2", "AutoHotKeyTrigger", "Conquerors", "HealthBars", "HideoutTracker", "LootValue",
+            "Atlas2", "AtlasMinimap", "AutoHotKeyTrigger", "Conquerors", "HealthBars", "HideoutTracker", "LootValue",
             "PickupHelper", "PlayerBuffBar", "PoBCompare", "PreloadAlert", "Radar", "RecruitTracker", "RitualWispAlert",
         };
 
