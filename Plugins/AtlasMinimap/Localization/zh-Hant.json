@@ -17,5 +17,6 @@
   "cache.clear": "清除目前角色地形快取",
   "cache.confirm": "確認清除",
   "cache.cancel": "取消",
-  "cache.warn": "清除後僅保留遊戲目前載入的地形。"
+  "cache.warn": "清除後僅保留遊戲目前載入的地形。",
+  "target.distance": "直線 {0:0} 格"
 }

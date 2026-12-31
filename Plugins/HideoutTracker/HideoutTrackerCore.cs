@@ -7,6 +7,8 @@ namespace HideoutTracker;
 using System.Numerics;
 using GameHelper;
 using GameHelper.Plugin;
+using GameHelper.RemoteObjects.Components;
+using TrackerUI;
 using GameHelper.RemoteEnums;
 using GameHelper.RemoteObjects.States.InGameStateObjects;
 using GameHelper.RemoteObjects.UiElement;
@@ -28,7 +30,9 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     private readonly RewardIndex rewards = new();
     private readonly Dictionary<int, AtlasMapNode> nodes = new();
     private readonly GuideHold guideHold = new();
-    private AtlasMapNode? origin;
+    private const string Source = "HideoutTracker";
+    private readonly AtlasNavigation navigation = new();
+    private string character = string.Empty;
     private long lastPanelFrame;
     private string SettingsFile => Path.Join(this.DllDirectory, "config", "settings.txt");
     private bool open;
@@ -61,7 +65,8 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     {
         this.rewards.Reset();
         this.guideHold.Clear();
-        this.origin = null;
+        AtlasNavigation.Clear(Source);
+        this.navigation.Reset();
         this.nodes.Clear();
         this.first = null;
         this.groups = [];
@@ -89,10 +94,24 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
             return;
         }
 
+        if (!state.CurrentAreaInstance.Player.TryGetComponent<Player>(out var info) ||
+            string.IsNullOrWhiteSpace(info.Name)) return;
+        if (this.character != info.Name)
+        {
+            this.Clear();
+            this.character = info.Name;
+        }
+
+        if (this.rewards.Selected.HasValue && AtlasNavigation.Superseded(this.character, Source))
+            this.rewards.Select(null);
         this.lastPanelFrame = now;
         this.DrawWindows(ui.AtlasMaps);
-        if (this.rewards.Selected is { } grid) this.DrawRoute(ui.Atlas, ui.AtlasMarkers, grid);
-        else this.guideHold.Clear();
+        if (this.rewards.Selected is { } grid) this.DrawRoute(ui.Atlas, ui.AtlasMaps, ui.AtlasMarkers, grid);
+        else
+        {
+            AtlasNavigation.Clear(Source);
+            this.guideHold.Clear();
+        }
     }
 
     private void DrawWindows(IReadOnlyList<AtlasMapNode> maps)
@@ -118,14 +137,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
             {
                 this.first = head;
                 this.nodes.Clear();
-                var previousOrigin = this.origin;
-                this.origin = null;
-                foreach (var map in maps)
-                {
-                    this.nodes[map.Index] = map;
-                    if (previousOrigin != null && !map.IsMistNode && previousOrigin.GridPosition.Equals(map.GridPosition))
-                        this.origin = map;
-                }
+                foreach (var map in maps) this.nodes[map.Index] = map;
                 this.rewards.Update(maps.Select(m => new MapCell(m.GridPosition, m.MapId,
                     m.State, m.PlayerHideout, m.ConnectedGridPositions, m.Index, m.IsMistNode)));
                 this.dirty = true;
@@ -297,35 +309,30 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         return float.IsFinite(point.X) && float.IsFinite(point.Y) ? point : null;
     }
 
-    private void DrawRoute(UiElementBase atlas, IReadOnlyList<PlayerMarker> markers, Grid grid)
+    private void DrawRoute(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps, IReadOnlyList<PlayerMarker> markers, Grid grid)
     {
         var target = this.rewards.Target;
-        Vector2? position = null;
-        if (target is { CanGuide: true } && this.nodes.TryGetValue(target.Index, out var node)
-            && node.GridPosition.Equals(grid))
-            position = Center(atlas, node.Index, node.Address);
-
-        // A confirmed fog / disconnected state must suppress even the brief render fallback.
-        if (target is { CanGuide: false }) this.guideHold.Clear();
-        var end = this.guideHold.Resolve(grid, position, Environment.TickCount64);
-        if (!end.HasValue) return;
-
-        Vector2? anchor = null;
-        foreach (var marker in markers)
+        if (target is { Mist: true })
         {
-            anchor = Center(atlas, marker.Index, marker.Address);
-            if (anchor == null) continue;
-            if (this.nodes.TryGetValue(marker.MapNodeIndex, out var map) && !map.IsMistNode)
-                this.origin = map;
-            break;
+            AtlasNavigation.Clear(Source);
+            this.guideHold.Clear();
+            return;
         }
 
-        var current = this.origin is { } start ? Center(atlas, start.Index, start.Address) ?? anchor : anchor;
+        // A confirmed selection can outlive the currently loaded part of the graph.
+        var point = new Vector2(grid.X, grid.Y);
+        AtlasNavigation.Pin(this.character, Source, point, ImGuiHelper.Color(this.Settings.RouteColor));
+        Vector2? widget = null;
+        if (target != null && this.nodes.TryGetValue(target.Index, out var node) && !node.IsMistNode &&
+            node.GridPosition.Equals(grid)) widget = Center(atlas, node.Index, node.Address);
         var display = ImGui.GetIO().DisplaySize;
-        if (DirectGuide.Create(display, current, end.Value) is not { } guide) return;
+        var projected = this.navigation.Guide(this.character, atlas, maps, markers, display, point, widget);
+        var end = this.guideHold.Resolve(grid, projected?.To, Environment.TickCount64);
+        if (end == null || DirectGuide.Create(display, projected?.From, end.Value) is not { } guide) return;
         var draw = ImGui.GetBackgroundDrawList();
-        var route = new TrackerUI.RouteAppearance(this.Settings.RouteColor, this.Settings.RouteWidth);
+        var route = new RouteAppearance(this.Settings.RouteColor, this.Settings.RouteWidth);
         route.GuideLine(draw, guide.Start, guide.End, display);
-        route.Ring(draw, guide.End, Math.Clamp(display.Y / 60, 16, 36));
+        if (guide.End.X >= 0 && guide.End.Y >= 0 && guide.End.X <= display.X && guide.End.Y <= display.Y)
+            route.Ring(draw, guide.End, Math.Clamp(display.Y / 60, 16, 36));
     }
 }

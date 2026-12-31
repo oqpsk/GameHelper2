@@ -1,3 +1,5 @@
+extern alias rt;
+using RecruitTracker = rt::RecruitTracker;
 using System.Numerics;
 using GameHelper.RemoteObjects.States.InGameStateObjects;
 using HideoutTracker;
@@ -137,4 +139,43 @@ var restored = Newtonsoft.Json.JsonConvert.DeserializeObject<RecruitTracker.Recr
     Newtonsoft.Json.JsonConvert.SerializeObject(recruits))!;
 Check(restored.ScalePercent == 210 && restored.RouteWidth == 11 && restored.RouteColor == recruits.RouteColor && restored.StarColor == recruits.StarColor,
     "persist recruit route without changing star color");
+var cacheDir = Path.Combine(Path.GetTempPath(), "rt-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var cache = new RecruitTracker.OutpostCache(cacheDir);
+    var soldier = new RecruitTracker.Recruit("test", "Name", 1, []) { Faction = 2 };
+    var seen = new Dictionary<Grid, RecruitTracker.SeenOutpost>();
+    cache.Open("first", [soldier], seen);
+    seen[At(3)] = new(soldier, AccessibleNow, 40);
+    seen[At(-10)] = new(soldier, CompletedBase, null);
+    Check(cache.Save(seen), "save durable identities");
+    cache.Open("second", [soldier], seen);
+    Check(seen.Count == 0, "separate characters");
+    var reloaded = new RecruitTracker.OutpostCache(cacheDir);
+    reloaded.Open("first", [soldier with { Name = "new" }], seen);
+    Check(seen.Count == 2 && seen[At(3)].Recruit.Name == "new" && seen[At(-10)].State == CompletedBase,
+        "restart rejoins identities with live names");
+    seen.Remove(At(3));
+    Check(reloaded.Save(seen), "save retirement");
+    cache.Open("first", [soldier], seen);
+    Check(!seen.ContainsKey(At(3)), "retired outpost stays retired");
+    File.WriteAllText(Directory.GetFiles(cacheDir).Single(), "{");
+    cache.Open("first", [soldier], seen);
+    Check(seen.Count == 0, "bad cache cannot break rendering");
+}
+finally
+{
+    if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true);
+}
+
+var pin = new Vector2(-67, 206);
+rt::TrackerUI.AtlasNavigation.Pin("hero", "rt", pin, 1234);
+Check(TrackerUI.AtlasNavigation.Current("hero")?.Grid == pin && TrackerUI.AtlasNavigation.Current("other") == null,
+    "share one pin across plugin assemblies and isolate profiles");
+TrackerUI.AtlasNavigation.Pin("hero", "hideouts", new(5, 7), 2345);
+Check(rt::TrackerUI.AtlasNavigation.Superseded("hero", "rt"), "switch owner");
+rt::TrackerUI.AtlasNavigation.Clear("rt");
+Check(TrackerUI.AtlasNavigation.Current("hero")?.Source == "hideouts", "old owner cannot clear replacement");
+TrackerUI.AtlasNavigation.Clear("hideouts");
+Check(TrackerUI.AtlasNavigation.Current("hero") == null, "clear shared marker");
 Console.WriteLine($"Passed {checks} tracker checks.");

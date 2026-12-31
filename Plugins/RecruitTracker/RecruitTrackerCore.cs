@@ -13,6 +13,7 @@ namespace RecruitTracker
     using GameHelper.RemoteObjects.States.InGameStateObjects;
     using GameHelper.RemoteObjects.UiElement;
     using GameHelper.Utils;
+    using TrackerUI;
     using ImGuiNET;
     using Newtonsoft.Json;
 
@@ -27,6 +28,15 @@ namespace RecruitTracker
         private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan TableRetry = TimeSpan.FromSeconds(10);
         private readonly OutpostTracker tracker = new();
+        private const string Source = "RecruitTracker";
+        private readonly AtlasNavigation navigation = new();
+
+        private void ClearRoute()
+        {
+            this.selected = null;
+            this.navigation.Reset();
+            AtlasNavigation.Clear(Source);
+        }
         private Task<(RecruitTable? Table, string Error)>? tableTask;
         private RecruitTable? table;
         private (uint Pid, nint FileRoot) tableSource;
@@ -58,7 +68,7 @@ namespace RecruitTracker
             this.table = null;
             this.tableTask = null;
             this.tableSource = default;
-            this.selected = null;
+            this.ClearRoute();
         }
 
         /// <inheritdoc />
@@ -103,14 +113,28 @@ namespace RecruitTracker
             {
                 var ui = Core.States.InGameStateObject.GameUi;
                 var atlas = ui.Atlas;
-                if (atlas.Address == IntPtr.Zero || !atlas.IsVisible || ui.RightPanel.IsVisible) return;
+                if (atlas.Address == IntPtr.Zero || !atlas.IsVisible)
+                {
+                    this.tracker.Checkpoint();
+                    if (this.selected.HasValue) this.navigation.Reset();
+                    AtlasNavigation.Clear(Source);
+                    return;
+                }
+                if (ui.RightPanel.IsVisible) return;
                 if (!IsGameOrOverlayFocused()) return;
 
                 this.LoadTable(now);
-                if (this.table != null && now >= this.nextRefresh)
+                if (this.table == null)
+                {
+                    if (this.Settings.ShowButton) this.DrawToggle();
+                    if (this.Settings.ShowWindow) this.DrawWindow(Math.Clamp(this.Settings.ScalePercent, 80, 250) / 100f);
+                    return;
+                }
+                if (!this.SwitchCharacter()) return;
+                if (this.selected.HasValue && AtlasNavigation.Superseded(this.character, Source)) this.ClearRoute();
+                if (now >= this.nextRefresh)
                 {
                     this.nextRefresh = now + RefreshInterval;
-                    this.SwitchCharacter();
                     this.detectedFaction = DetectFaction();
                     this.tracker.Update(ui.AtlasMaps, this.table);
                 }
@@ -211,15 +235,17 @@ namespace RecruitTracker
             });
         }
 
-        private void SwitchCharacter()
+        private bool SwitchCharacter()
         {
             if (!Core.States.InGameStateObject.CurrentAreaInstance.Player.TryGetComponent<Player>(out var player) ||
-                player.Name.Length == 0 || player.Name == this.character)
-                return;
+                string.IsNullOrWhiteSpace(player.Name)) return false;
+            if (player.Name == this.character) return true;
 
-            this.tracker.Clear();
-            this.selected = null;
+            this.tracker.Open(player.Name, this.table!);
+            this.ClearRoute();
             this.character = player.Name;
+            this.nextRefresh = DateTime.MinValue;
+            return true;
         }
 
         /// <summary>Gets the player's faction as a row of <see cref="RecruitTable.Factions" />; 0 when unknown.</summary>
@@ -291,8 +317,9 @@ namespace RecruitTracker
             var display = ImGui.GetIO().DisplaySize;
             var scale = MathF.Max(0.5f, display.Y / 1440f);
             var target = this.selected is { } grid
-                ? this.tracker.Outposts.FirstOrDefault(o => o.Grid.Equals(grid) && o.IsLoaded)
+                ? this.tracker.Outposts.FirstOrDefault(o => o.Grid.Equals(grid) && !o.IsCompleted && o.Units != 0)
                 : null;
+            if (this.selected.HasValue && target == null) this.ClearRoute();
             if (target != null) this.DrawRoute(draw, atlas, nodes, target, display, scale);
             if (!this.Settings.ShowLabels) return;
 
@@ -327,35 +354,22 @@ namespace RecruitTracker
             Vector2 display,
             float scale)
         {
-            var indexes = new Dictionary<GameOffsets.Natives.StdTuple2D<int>, AtlasMapNode>();
-            foreach (var node in nodes)
-                if (!node.IsMistNode || !indexes.ContainsKey(node.GridPosition)) indexes[node.GridPosition] = node;
-            var points = (target.Path ?? [target.Grid])
-                .Select(g => indexes.TryGetValue(g, out var node) &&
-                    atlas.FindChildByAddress(node.Index, node.Address) is { } element ? Center(element) : (Vector2?)null)
-                .ToList();
-
-            var route = new TrackerUI.RouteAppearance(this.Settings.RouteColor, this.Settings.RouteWidth);
-            for (var i = 1; i < points.Count; i++)
+            Vector2? widget = null;
+            if (target.IsLoaded)
             {
-                if (points[i - 1] is not { } from || points[i] is not { } to) continue;
-                route.GuideLine(draw, from, to, display);
+                var node = nodes.FirstOrDefault(n => n.Index == target.Index && n.GridPosition.Equals(target.Grid) &&
+                    !n.IsMistNode && n.MapId == "Conquerors_Endgame_Recruit");
+                if (node != null && atlas.FindChildByAddress(node.Index, node.Address) is { } element)
+                    widget = Center(element);
             }
 
-            if (points[0] is { } start)
-            {
-                // When the entire path is outside the viewport, guide toward the destination.
-                if (!points.Any(p => p is { } point && OnScreen(point, display)))
-                    route.GuideLine(draw, display * 0.5f, points[^1] ?? start, display);
-                route.Ring(draw, start, 18f * scale);
-            }
-
-            if (points[^1] is { } end)
-            {
-                if (points.Count == 1 && OnScreen(end, display))
-                    route.GuideLine(draw, display * .5f, end, display);
-                route.Ring(draw, end, 26f * scale);
-            }
+            var grid = new Vector2(target.Grid.X, target.Grid.Y);
+            AtlasNavigation.Pin(this.character, Source, grid, ImGuiHelper.Color(this.Settings.RouteColor));
+            var markers = Core.States.InGameStateObject.GameUi.AtlasMarkers;
+            if (this.navigation.Guide(this.character, atlas, nodes, markers, display, grid, widget) is not { } guide) return;
+            var route = new RouteAppearance(this.Settings.RouteColor, this.Settings.RouteWidth);
+            route.GuideLine(draw, guide.From, guide.To, display);
+            if (OnScreen(guide.To, display)) route.Ring(draw, guide.To, 26f * scale);
         }
     }
 }

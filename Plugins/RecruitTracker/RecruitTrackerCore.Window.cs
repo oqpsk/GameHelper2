@@ -37,7 +37,7 @@ namespace RecruitTracker
 
         // Units available in the open outposts of a group; null when none is open.
         private static int? Units(List<Outpost> group) =>
-            group.Any(o => o.Units != null) ? group.Sum(o => o.Units ?? 0) : null;
+            group.Any(o => o.IsLoaded && o.Units != null) ? group.Sum(o => o.IsLoaded ? o.Units ?? 0 : 0) : null;
 
         private static (Column Column, bool Descending) SortOrder()
         {
@@ -126,7 +126,7 @@ namespace RecruitTracker
             if (this.selected != null)
             {
                 ContinueRow(ImGui.GetFontSize() * 8);
-                if (ImGui.Button(this.PluginText.Label("window.clear_route", "Clear route", "ClearRoute"))) this.selected = null;
+                if (ImGui.Button(this.PluginText.Label("window.clear_route", "Clear route", "ClearRoute"))) this.ClearRoute();
             }
 
             var status = this.StatusText();
@@ -244,23 +244,30 @@ namespace RecruitTracker
             ImGui.TableNextColumn();
             var isSelected = this.selected is { } grid && grid.Equals(o.Grid);
             var tier = o.Recruit.Tier == Tier.Basic ? string.Empty : $"{o.Recruit.Tier}  ";
-            ImGui.BeginDisabled(!o.IsLoaded);
+            ImGui.BeginDisabled(o.IsCompleted || o.Units == 0);
             ImGui.PushStyleColor(ImGuiCol.Text, this.TierColor(o.Recruit.Tier));
             if (ImGui.Selectable($"{tier}({o.Grid.X}, {o.Grid.Y})###{o.Grid.X}_{o.Grid.Y}", isSelected, ImGuiSelectableFlags.SpanAllColumns))
-                this.selected = isSelected ? null : o.Grid;
+            {
+                this.ClearRoute();
+                if (!isSelected)
+                {
+                    this.selected = o.Grid;
+                    TrackerUI.AtlasNavigation.Pin(this.character, Source, new(o.Grid.X, o.Grid.Y), ImGuiHelper.Color(this.Settings.RouteColor));
+                }
+            }
             ImGui.PopStyleColor();
             ImGui.EndDisabled();
             Cell(string.Empty);
             Cell(string.Empty);
-            Cell(o.Units is { } units ? Number(units) : string.Empty);
+            Cell(o.IsLoaded && o.Units is { } units ? Number(units) : string.Empty);
             Cell(this.Distance(o));
         }
 
         private string Distance(Outpost o) => o switch
         {
             { IsCompleted: true } => this.T("window.completed", "completed"),
+            { IsLoaded: false } => this.T("window.cached", "cached"),
             { State: AtlasMapNodeState.AccessibleNow } => this.T("window.open", "open"),
-            { IsLoaded: false } => this.T("window.not_loaded", "not loaded"),
             { MapsAway: { } maps } => Number(maps),
             _ => "-",
         };

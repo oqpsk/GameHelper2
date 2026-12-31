@@ -11,6 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\AtlasNavigation.cs" Link="AtlasNavigation.cs" />
+    <Compile Include="..\AtlasMinimap\Overview.cs" Link="Navigation\Overview.cs" />
     <Compile Include="..\Shared\RouteAppearance.cs" Link="RouteAppearance.cs" />
     <InternalsVisibleTo Include="HideoutTracker.Tests" />
     <ProjectReference Include="..\..\GameHelper\GameHelper.csproj">

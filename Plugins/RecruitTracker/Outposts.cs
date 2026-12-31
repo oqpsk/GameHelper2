@@ -39,6 +39,26 @@ namespace RecruitTracker
             Enum.TryParse<GameStats>("map_num_recruits_remaining", out var stat) ? (uint)stat : null;
 
         private readonly Dictionary<Grid, SeenOutpost> seen = new();
+        private readonly OutpostCache cache = new();
+        private bool dirty;
+        private long nextSave;
+
+        public void Open(string character, RecruitTable table)
+        {
+            this.Clear();
+            this.cache.Open(character, table.Rows, this.seen);
+        }
+
+        public void Checkpoint()
+        {
+            if (this.dirty && Environment.TickCount64 >= this.nextSave) this.Save();
+        }
+
+        private void Save()
+        {
+            if (this.dirty && this.cache.Save(this.seen)) this.dirty = false;
+            this.nextSave = Environment.TickCount64 + 4000;
+        }
 
         public string Status { get; private set; } = string.Empty;
 
@@ -46,13 +66,16 @@ namespace RecruitTracker
 
         public void Clear()
         {
+            this.Save();
+            this.dirty = false;
+            this.nextSave = 0;
             this.seen.Clear();
             this.Outposts = [];
         }
 
         public void Update(IReadOnlyList<AtlasMapNode> nodes, RecruitTable table)
         {
-            var outposts = nodes.Where(n => n.MapId == OutpostMapId).ToList();
+            var outposts = nodes.Where(n => !n.IsMistNode && n.MapId == OutpostMapId).ToList();
             if (!LayoutLooksRight(nodes, outposts, table, out var indexes))
             {
                 // Wrong names are worse than none.
@@ -64,7 +87,8 @@ namespace RecruitTracker
             foreach (var node in nodes)
             {
                 // Something else stands where an outpost was: another atlas. Forget it.
-                if (node.MapId.Length > 0 && node.MapId != OutpostMapId) this.seen.Remove(node.GridPosition);
+                if (!node.IsMistNode && node.MapId.Length > 0 && node.MapId != OutpostMapId)
+                    this.dirty |= this.seen.Remove(node.GridPosition);
             }
 
             var loaded = new Dictionary<Grid, int>();
@@ -72,9 +96,15 @@ namespace RecruitTracker
             {
                 var node = outposts[i];
                 loaded[node.GridPosition] = node.Index;
-                this.seen[node.GridPosition] = new SeenOutpost(table.Rows[indexes[i]], node.State, UnitsLeft(node));
+                var current = new SeenOutpost(table.Rows[indexes[i]], node.State, UnitsLeft(node));
+                if (this.seen.GetValueOrDefault(node.GridPosition) != current)
+                {
+                    this.dirty = true;
+                    this.seen[node.GridPosition] = current;
+                }
             }
 
+            this.Checkpoint();
             var routes = new Routes(nodes);
             var result = new List<Outpost>();
             foreach (var (grid, s) in this.seen)
@@ -140,7 +170,7 @@ namespace RecruitTracker
             public Routes(IReadOnlyList<AtlasMapNode> nodes)
             {
                 var byGrid = new Dictionary<Grid, AtlasMapNode>();
-                foreach (var node in nodes) byGrid[node.GridPosition] = node;
+                foreach (var node in nodes) if (!node.IsMistNode) byGrid[node.GridPosition] = node;
 
                 var queue = new Queue<Grid>();
                 foreach (var node in byGrid.Values.Where(n => n.State == AtlasMapNodeState.AccessibleNow))
@@ -155,7 +185,7 @@ namespace RecruitTracker
                     if (!byGrid.TryGetValue(current, out var node) || node.MapId == OutpostMapId) continue;
                     foreach (var next in node.ConnectedGridPositions)
                     {
-                        if (!this.open.Contains(next) && this.cameFrom.TryAdd(next, current)) queue.Enqueue(next);
+                        if (byGrid.ContainsKey(next) && !this.open.Contains(next) && this.cameFrom.TryAdd(next, current)) queue.Enqueue(next);
                     }
                 }
             }

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Plugins/RecruitTracker/RecruitTracker.csproj" />
+    <ProjectReference Include="../../Plugins/RecruitTracker/RecruitTracker.csproj" Aliases="rt" />
     <ProjectReference Include="../../Plugins/HideoutTracker/HideoutTracker.csproj" />
     <ProjectReference Include="../../GameHelper/GameHelper.csproj" />
   </ItemGroup>

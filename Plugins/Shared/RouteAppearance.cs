@@ -67,7 +67,15 @@ internal readonly struct RouteAppearance(Vector4 tint, int pixels)
     internal void GuideLine(ImDrawListPtr draw, Vector2 from, Vector2 to, Vector2 display)
     {
         if (!float.IsFinite(Vector2.DistanceSquared(from, to))) return;
-        this.Line(draw, from, to);
+        var delta = to - from;
+        var length = delta.Length();
+        if (length < 1) return;
+        var unit = delta / length;
+        var lo = 0f;
+        var hi = length;
+        if (!Clip(from.X, unit.X, display.X, ref lo, ref hi) ||
+            !Clip(from.Y, unit.Y, display.Y, ref lo, ref hi)) return;
+        this.Line(draw, from + lo * unit, from + hi * unit);
         Span<Vector2> tips = stackalloc Vector2[9];
         var count = ArrowPositions(from, to, display, this.width, tips, out var direction);
         for (var i = 0; i < count; i++) this.Arrow(draw, tips[i], direction);

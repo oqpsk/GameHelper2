@@ -39,5 +39,6 @@
   "window.button_close": "关闭招募窗口",
   "route.color": "路线颜色",
   "route.width": "线条粗细",
-  "scale": "界面缩放"
+  "scale": "界面缩放",
+  "window.cached": "已缓存"
 }

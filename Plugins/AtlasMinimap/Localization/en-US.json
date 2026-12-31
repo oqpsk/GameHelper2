@@ -17,5 +17,6 @@
   "cache.clear": "Clear terrain for this character",
   "cache.confirm": "Confirm clear",
   "cache.cancel": "Cancel",
-  "cache.warn": "Only currently loaded terrain will be available after clearing."
+  "cache.warn": "Only currently loaded terrain will be available after clearing.",
+  "target.distance": "{0:0} grid"
 }

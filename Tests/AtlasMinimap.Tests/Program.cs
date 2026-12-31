@@ -14,6 +14,19 @@ static void Check(bool condition, string message)
 }
 
 var display = new Vector2(3840, 2060);
+var unitBasis = new Camera(Vector2.UnitX, Vector2.UnitY, Vector2.Zero);
+var destination = new Vector2(-67, 206);
+var edge = new Vector2(-100, 206);
+foreach (var bad in new Vector2?[] { null, new(1e24f, 0), new(80, 80), new(float.NaN, 0) })
+{
+    var line = TrackerUI.AtlasNavigation.Project(display, unitBasis, edge, 100, Vector2.Zero, destination, bad);
+    Check(line?.From == display / 2 && line?.To == display / 2 + new Vector2(3300, 0), "edge rejects stale widget");
+}
+var exact = display / 2 + new Vector2(35, 12);
+Check(TrackerUI.AtlasNavigation.Project(display, unitBasis, destination, 100, destination, destination, exact)?.To == exact,
+    "snap to live widget near target");
+Check(TrackerUI.AtlasNavigation.Project(display, unitBasis, destination, 100, null, edge, null)?.To.X < 0,
+    "panning past destination reverses arrow");
 var map = new Overview();
 var layer = new TerrainLayer();
 var camera = new Camera(new(144, 6), new(-5, 108), display / 2);
@@ -140,7 +153,8 @@ try
         var c = new Camera(camera.X * zoom, camera.Y * zoom, display / 2 - camera.X * zoom * 28);
         Check(map.Follow(Points(c), display), "recover camera over player");
         ImGui.NewFrame();
-        panel.Draw(ImGui.GetBackgroundDrawList(), map, new() { ScalePercent = scale, Horizontal = 0, Vertical = 100, Opacity = 96 }, display, "Your map", "Viewport");
+        panel.Draw(ImGui.GetBackgroundDrawList(), map, new() { ScalePercent = scale, Horizontal = 0, Vertical = 100, Opacity = 96 }, display, "Your map", "Viewport",
+            scale > 100 ? ("rt", new Vector2(20, 20), 0xff40aaff) : null, "28 grid");
         ImGui.Render();
         var data = ImGui.GetDrawData();
         var count = data.TotalVtxCount;

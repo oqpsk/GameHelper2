@@ -39,5 +39,6 @@
   "window.button_close": "關閉招募視窗",
   "route.color": "路線顏色",
   "route.width": "線條粗細",
-  "scale": "介面縮放"
+  "scale": "介面縮放",
+  "window.cached": "已快取"
 }
