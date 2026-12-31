@@ -18,7 +18,6 @@ internal sealed class TerrainLayer
     private readonly uint[] colors = new uint[Count];
     private readonly List<(Vector2 Low, Vector2 High, uint Color)> runs = new();
     private int version = -1;
-    private Vector2? player;
     private bool rim;
     private bool biomes;
     private Vector2 origin;
@@ -44,9 +43,8 @@ internal sealed class TerrainLayer
 
     public void Build(Overview map, bool showRim, bool useBiomes)
     {
-        if (this.version == map.Revision && this.player == map.Player && this.rim == showRim && this.biomes == useBiomes) return;
+        if (this.version == map.Revision && this.rim == showRim && this.biomes == useBiomes) return;
         this.version = map.Revision;
-        this.player = map.Player;
         this.rim = showRim;
         this.biomes = useBiomes;
         this.runs.Clear();
@@ -86,7 +84,7 @@ internal sealed class TerrainLayer
                     (showRim || neighbor != Overview.Mist)) nearest = d;
             }
 
-            if (nearest == 1000 && map.Terrain.Count > 16 && map.Player != key.Point)
+            if (nearest == 1000 && map.Terrain.Count > 16)
             {
                 sparse.Add((p, biome));
                 continue;

@@ -217,8 +217,6 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
             if (!duplicate) samples[n++] = new Sample(grid, point);
         }
 
-        return this.map.Start.HasValue
-            ? this.map.Follow(samples[..n], display)
-            : this.map.Calibrate(samples[..n], display);
+        return this.map.Track(samples[..n], display, refresh);
     }
 }

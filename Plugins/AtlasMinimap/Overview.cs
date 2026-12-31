@@ -27,6 +27,17 @@ internal readonly record struct Camera(Vector2 X, Vector2 Y, Vector2 Pan)
 
     private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
 
+    // 2 * |det| / ||A||² is independent of pan, zoom and rotation. A floor
+    // of 0.70 bounds the ratio between principal stretches to about 2.45.
+    internal static bool WellConditioned(Vector2 x, Vector2 y)
+    {
+        var energy = x.LengthSquared() + y.LengthSquared();
+        return float.IsFinite(energy) && energy > 0 && 2 * MathF.Abs(Cross(x, y)) >= .70f * energy;
+    }
+
+    public bool Similar(Camera other, float tolerance) =>
+        Vector2.DistanceSquared(this.X, other.X) + Vector2.DistanceSquared(this.Y, other.Y) < tolerance * tolerance;
+
     public static bool TryFit(ReadOnlySpan<Sample> points, out Camera best)
     {
         best = default;
@@ -47,7 +58,7 @@ internal readonly record struct Camera(Vector2 X, Vector2 Y, Vector2 Pan)
             var x = (a * v.Y - b * u.Y) / det;
             var y = (b * u.X - a * v.X) / det;
             var scale = (x.Length() + y.Length()) * .5f;
-            if (!(scale > .05f && scale < 10000 && MathF.Abs(Cross(x, y)) > scale * scale * .45f)) continue;
+            if (!(scale > .05f && scale < 10000 && WellConditioned(x, y))) continue;
             var model = new Camera(x, y, points[i].Screen - x * points[i].Grid.X - y * points[i].Grid.Y);
             var limit = MathF.Max(12, scale * 1.25f);
             var votes = 0;
@@ -72,6 +83,8 @@ internal readonly record struct Camera(Vector2 X, Vector2 Y, Vector2 Pan)
 
 internal sealed class Overview
 {
+    private Camera? candidate;
+    private int agreements;
     public readonly Dictionary<GridKey, byte> Terrain = new();
     public const byte Mist = 255;
     public Vector2? Player { get; private set; }
@@ -93,6 +106,7 @@ internal sealed class Overview
 
     public void CloseView()
     {
+        this.candidate = null;
         this.Player = this.Start = null;
         this.Tracking = false;
         this.Basis = new Camera(Vector2.UnitX, Vector2.UnitY, Vector2.Zero);
@@ -111,18 +125,57 @@ internal sealed class Overview
 
     public void Locate(GridKey key) => this.Player = key.Point;
 
+    // Recheck against independent widget snapshots, not every frame. A single
+    // bad fit must never replace a working orientation or erase the map.
+    public bool Track(ReadOnlySpan<Sample> points, Vector2 display, bool refresh)
+    {
+        if (!this.Start.HasValue) return this.Calibrate(points, display);
+        if (refresh && this.Calibrate(points, display)) return true;
+        return this.Follow(points, display);
+    }
+
     public bool Calibrate(ReadOnlySpan<Sample> points, Vector2 display)
     {
-        if (!Camera.TryFit(points, out var camera)) return false;
-        if (!this.Start.HasValue)
+        if (!Camera.TryFit(points, out var camera))
         {
-            // Freeze orientation and aspect once. Re-fitting them every frame
-            // would rotate the land under a stationary player.
-            this.Basis = new Camera(camera.X / camera.Scale, camera.Y / camera.Scale, Vector2.Zero);
-            this.Revision++;
+            this.candidate = null;
+            return false;
         }
 
-        return this.Follow(points, display, camera.Scale);
+        var basis = new Camera(camera.X / camera.Scale, camera.Y / camera.Scale, Vector2.Zero);
+        if (this.Start.HasValue)
+        {
+            if (basis.Similar(this.Basis, .15f) && this.Tracking)
+            {
+                this.candidate = null;
+                return false;
+            }
+
+            if (this.candidate is not { } pending || !pending.Similar(basis, .09f))
+            {
+                this.candidate = basis;
+                this.agreements = 1;
+                return false;
+            }
+
+            if (++this.agreements < 3) return false;
+        }
+
+        // Commit only after the proposed transform also tracks the view.
+        var old = this.Basis;
+        var start = this.Start;
+        this.Basis = basis;
+        if (!this.Follow(points, display, camera.Scale))
+        {
+            this.Basis = old;
+            this.candidate = null;
+            return false;
+        }
+
+        if (start.HasValue) this.Start = basis.Project(old.Inverse(start.Value));
+        this.candidate = null;
+        this.Revision++;
+        return true;
     }
 
     public bool Follow(ReadOnlySpan<Sample> points, Vector2 display, float initialZoom = 0)
@@ -145,7 +198,7 @@ internal sealed class Overview
         if (n == 0) return false;
         slopes[..n].Sort();
         var zoom = initialZoom > 0 ? initialZoom : slopes[n / 2];
-        if (this.Zoom > 0 && MathF.Abs(zoom / this.Zoom - 1) < .015f) zoom = this.Zoom;
+        if (initialZoom == 0 && this.Zoom > 0 && MathF.Abs(zoom / this.Zoom - 1) < .015f) zoom = this.Zoom;
         for (var i = 0; i < points.Length; i++)
         {
             var center = this.Basis.Project(points[i].Grid) + (display * .5f - points[i].Screen) / zoom;

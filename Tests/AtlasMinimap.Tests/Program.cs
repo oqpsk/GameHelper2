@@ -22,6 +22,46 @@ Sample[] Points(Camera c) => Enumerable.Range(0, 20).Select(i =>
     var grid = new Vector2(i % 5 - 2, i / 5 - 2);
     return new Sample(grid, c.Project(grid));
 }).ToArray();
+// A widget snapshot taken while the Atlas opens can have a compressed axis.
+// The former determinant check accepted this exact 144:22 scale indefinitely.
+var startup = new Overview();
+var narrow = new Camera(new(144, 0), new(0, 22), display / 2);
+var normal = new Camera(new(144, 0), new(0, 108), display / 2);
+Check(!startup.Track(Points(narrow), display, true) && !startup.Start.HasValue &&
+    startup.Basis.X == Vector2.UnitX && startup.Basis.Y == Vector2.UnitY,
+    "stripe fit cannot replace the default grid");
+Check(!startup.Track(Points(new Camera(new(0, 22), new(144, 0), display / 2)), display, true)
+    && !startup.Track(Points(new Camera(new(135, 0), new(126, 44), display / 2)), display, true),
+    "vertical stripe and near-parallel axes rejected");
+Check(startup.Track(Points(normal), display, false) && startup.Tracking, "good frame recovery without reload");
+var stable = startup.Basis;
+var rev = startup.Revision;
+for (var frame = 0; frame < 20; frame++) startup.Track(Points(narrow), display, true);
+Check(stable == startup.Basis && rev == startup.Revision, "repeated bad snapshots cannot flatten terrain");
+var recovery = new Overview();
+recovery.Add(new(9, 15), 4, false);
+recovery.Locate(new(9, 15));
+var skew = new Camera(new(144, 0), new(0, 74), display / 2 - new Vector2(144, 148));
+Check(recovery.Track(Points(skew), display, true), "plausible starting transform");
+var original = recovery.Basis;
+var terrainRevision = recovery.TerrainRevision;
+recovery.Track(Points(normal), display, true);
+for (var i = 0; i < 60; i++) recovery.Track(Points(normal), display, false);
+Check(original == recovery.Basis, "a repeated frame does not count as independent snapshots");
+recovery.Track(Points(normal), display, true);
+Check(recovery.Track(Points(normal), display, true) && recovery.Basis.Similar(stable, .001f)
+    && recovery.Player == new Vector2(9, 15) && recovery.TerrainRevision == terrainRevision &&
+    recovery.Start.HasValue && Vector2.Distance(recovery.Start.Value, stable.Project(new(1, 2))) < .001f,
+    "frame recovery preserves terrain and reprojects initial view");
+var correctedRevision = recovery.Revision;
+for (var i = 0; i < 12; i++)
+{
+    var z = i % 2 == 0 ? 1 : 2;
+    recovery.Track(Points(new Camera(normal.X * z, normal.Y * z, display / 2 + new Vector2(i * 40, 0))), display, true);
+}
+
+Check(recovery.Revision == correctedRevision, "pan and zoom do not refit a stable map");
+
 var anchors = Points(camera);
 anchors[0] = new Sample(new(-2, -2), new(-50000, 80000));
 Check(map.Calibrate(anchors, display) && map.Center.Length() < .01f, "camera ignores stale screen coordinates");
@@ -55,6 +95,11 @@ layer.Build(map, false, true);
 Check(At(new(62, 0)) == 0 && At(new(40, 0)) != 0, "hide fog without losing unreachable terrain");
 layer.Build(map, true, true);
 var location = layer.Project(map.Basis.Project(map.Player!.Value));
+map.Locate(new(50000, 50000));
+layer.Build(map, true, true);
+Check(layer.Project(map.Basis.Project(new(28, 0))) == location,
+    "a transient player outlier cannot change the terrain bounds");
+map.Locate(new(28, 0));
 var revision = map.Revision;
 for (var i = 0; i < 180; i++)
 {
