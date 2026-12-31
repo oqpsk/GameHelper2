@@ -18,5 +18,7 @@
   "cache.confirm": "确认清除",
   "cache.cancel": "取消",
   "cache.warn": "清除后仅保留游戏当前加载的地形。",
-  "target.distance": "直线 {0:0} 格"
+  "target.distance": "直线 {0:0} 格",
+  "nearby": "大致视野",
+  "locating": "定位中…"
 }

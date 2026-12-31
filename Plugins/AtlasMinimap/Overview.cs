@@ -96,6 +96,37 @@ internal sealed class Overview
     public Camera Basis { get; private set; } = new(Vector2.UnitX, Vector2.UnitY, Vector2.Zero);
     public float Zoom { get; private set; }
     public bool Tracking { get; private set; }
+    public bool HasAxes { get; private set; }
+    public Vector2? Estimate { get; set; }
+
+    public void RestoreAxes(Vector2 x, Vector2 y)
+    {
+        if (this.HasAxes || !Camera.WellConditioned(x, y)) return;
+        var axes = new Camera(x, y, Vector2.Zero);
+        if (Math.Abs(axes.Scale - 1) > .01f) return;
+        this.Basis = axes;
+        this.HasAxes = true;
+        this.Revision++;
+    }
+
+    // A visible cell can locate the region without claiming a viewport
+    // size or publishing a guessed projection to either tracker.
+    internal static Vector2? NearestVisible(ReadOnlySpan<Sample> points, Vector2 display)
+    {
+        var best = float.PositiveInfinity;
+        Vector2? grid = null;
+        foreach (var sample in points)
+        {
+            var p = sample.Screen;
+            if (p.X <= 0 || p.X >= display.X || p.Y <= 0 || p.Y >= display.Y) continue;
+            var d = Vector2.DistanceSquared(p, display * .5f);
+            if (d >= best) continue;
+            best = d;
+            grid = sample.Grid;
+        }
+
+        return grid;
+    }
 
     public void Reset()
     {
@@ -107,7 +138,8 @@ internal sealed class Overview
     public void CloseView()
     {
         this.candidate = null;
-        this.Player = this.Start = null;
+        this.Player = this.Start = this.Estimate = null;
+        this.HasAxes = false;
         this.Tracking = false;
         this.Basis = new Camera(Vector2.UnitX, Vector2.UnitY, Vector2.Zero);
         this.Zoom = 0;
@@ -127,9 +159,14 @@ internal sealed class Overview
 
     // Recheck against independent widget snapshots, not every frame. A single
     // bad fit must never replace a working orientation or erase the map.
-    public bool Track(ReadOnlySpan<Sample> points, Vector2 display, bool refresh)
+    public bool Track(ReadOnlySpan<Sample> points, Vector2 display, bool refresh, bool allowSparse = false)
     {
-        if (!this.Start.HasValue) return this.Calibrate(points, display);
+        if (!this.Start.HasValue)
+        {
+            if (this.HasAxes && points.Length >= 3 && this.Follow(points, display)) return true;
+            if (this.Calibrate(points, display)) return true;
+            return allowSparse && this.HasAxes && points.Length == 2 && this.Follow(points, display);
+        }
         if (refresh && this.Calibrate(points, display)) return true;
         return this.Follow(points, display);
     }
@@ -222,6 +259,8 @@ internal sealed class Overview
         this.Center = estimate;
         this.Start ??= estimate;
         this.Tracking = true;
+        this.HasAxes = true;
+        this.Estimate = null;
         return true;
     }
 

@@ -143,6 +143,8 @@ public sealed class AtlasMinimapCore : PCore<AtlasMinimapSettings>
             ? this.PluginText.F("target.distance", "{0:0} grid", Vector2.Distance(here, p.Grid)) : null;
         this.panel.Draw(ImGui.GetBackgroundDrawList(), this.map, this.Settings, display,
             this.map.Player.HasValue ? this.PluginText.T("player", "Your map") : this.PluginText.T("start", "Initial view"),
-            this.PluginText.T("view", "Viewport"), pin, distance);
+            this.map.Tracking ? this.PluginText.T("view", "Viewport") :
+                this.map.Estimate.HasValue ? this.PluginText.T("nearby", "Approx. view") :
+                this.PluginText.T("locating", "Locating..."), pin, distance);
     }
 }

@@ -3,6 +3,10 @@
 // </copyright>
 
 using System.Numerics;
+using System.Reflection;
+using GameHelper.RemoteObjects.States.InGameStateObjects;
+using Grid = GameOffsets.Natives.StdTuple2D<int>;
+using TrackerUI;
 using AtlasMinimap;
 using ImGuiNET;
 using MapPanel = AtlasMinimap.Panel;
@@ -48,6 +52,45 @@ Check(!startup.Track(Points(new Camera(new(0, 22), new(144, 0), display / 2)), d
     "vertical stripe and near-parallel axes rejected");
 Check(startup.Track(Points(normal), display, false) && startup.Tracking, "good frame recovery without reload");
 var stable = startup.Basis;
+
+// Exercise the host snapshot path, including failed calibration before the
+// first marker, and a widget reorder without a corresponding node refresh.
+var cold = new Overview();
+var nav = new AtlasNavigation();
+var hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+var nodeCtor = typeof(AtlasMapNode).GetConstructors(hidden).Single();
+var cells = Enumerable.Range(0, 12).Select(i => (AtlasMapNode)nodeCtor.Invoke(
+    [i, (nint)(100 + i), "Map", new Grid(i % 4, i / 4), (byte)1, (byte)0, AtlasMapNodeState.None,
+        Array.Empty<string>(), Array.Empty<nint>(), Array.Empty<uint>(), Array.Empty<uint>(), Array.Empty<Grid>(), null])).ToArray();
+var marker = (PlayerMarker)typeof(PlayerMarker).GetConstructors(hidden).Single().Invoke([22, (nint)99, 6]);
+Check(nav.IndexSnapshot(cells, [], cold, true) && !nav.FitNearby(cold, display, true)
+    && cold.Terrain.Count == 12 && !cold.Tracking, "terrain survives reload before widgets are ready");
+Check(!nav.IndexSnapshot(cells, [marker], cold, true) && cold.Player == new Vector2(2, 1),
+    "marker returns on the same snapshot while calibration is unavailable");
+nav.AddWidget(9999, display / 2, display);
+nav.AddWidget(100, new(float.NaN, 0), display);
+nav.AddWidget(101, normal.Project(new(1, 0)), display);
+Check(!nav.FitNearby(cold, display, false) && cold.Estimate == new Vector2(1, 0) && !cold.Tracking,
+    "one visible cell gives an estimate only");
+foreach (var cell in cells.Reverse())
+    nav.AddWidget(cell.Address, normal.Project(new(cell.GridPosition.X, cell.GridPosition.Y)), display);
+Check(nav.FitNearby(cold, display, false) && cold.Estimate == null && cold.Player == new Vector2(2, 1)
+    && cold.Tracking && cold.Center.Length() < .01f, "same snapshot recovers from reordered widgets without panning");
+var reloaded = new Overview();
+reloaded.RestoreAxes(narrow.X, narrow.Y);
+Check(!reloaded.HasAxes, "reject damaged reload axes");
+reloaded.RestoreAxes(cold.Basis.X, cold.Basis.Y);
+Check(!reloaded.Tracking && reloaded.Player == null && reloaded.Start == null && reloaded.Zoom == 0,
+    "carry orientation only across a hot reload");
+var shifted = new Camera(normal.X * 2, normal.Y * 2, display / 2 - new Vector2(288, 216));
+Check(reloaded.Track(Points(shifted)[..2], display, true, true)
+    && Vector2.Distance(reloaded.Center, stable.Project(new(1, 1))) < .01f,
+    "two fresh anchors establish a new zoom and center after reload");
+Check(!nav.IndexSnapshot(cells, [], cold, true) && cold.Player == new Vector2(2, 1),
+    "transient marker gaps preserve player within a view");
+nav.Reset();
+cold.CloseView();
+Check(!cold.HasAxes && cold.Player == null && cold.Estimate == null, "close clears all transient state");
 var rev = startup.Revision;
 for (var frame = 0; frame < 20; frame++) startup.Track(Points(narrow), display, true);
 Check(stable == startup.Basis && rev == startup.Revision, "repeated bad snapshots cannot flatten terrain");

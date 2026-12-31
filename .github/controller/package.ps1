@@ -33,14 +33,14 @@ foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
 $mini = Join-Path $stage.FullName 'GameHelper/Plugins/AtlasMinimap'
 foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
     $labels = Get-Content -Raw -Encoding UTF8 (Join-Path $mini "Localization/$language.json") | ConvertFrom-Json -AsHashtable
-    foreach ($key in 'plugin.description','help','scale','x','y','opacity','rim','biomes','player','start','view','cache.info','cache.count','cache.wait','cache.error','cache.clear','cache.confirm','cache.cancel','cache.warn','target.distance') {
+    foreach ($key in 'plugin.description','help','scale','x','y','opacity','rim','biomes','player','start','view','cache.info','cache.count','cache.wait','cache.error','cache.clear','cache.confirm','cache.cancel','cache.warn','target.distance','nearby','locating') {
         if (!$labels[$key]) { throw "Missing AtlasMinimap $language label $key" }
     }
 }
 foreach ($tracker in 'HideoutTracker', 'RecruitTracker') {
     $root = Join-Path $stage.FullName "GameHelper/Plugins/$tracker"
     $code = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $root "$tracker.dll")))
-    foreach ($symbol in 'AtlasNavigation','RouteAppearance','RouteWidth','RouteColor','GuideLine','ArrowPositions','ScalePercent','FindChildByAddress') {
+    foreach ($symbol in 'AtlasNavigation','FitNearby','IndexSnapshot','RouteAppearance','RouteWidth','RouteColor','GuideLine','ArrowPositions','ScalePercent','FindChildByAddress') {
         if (!$code.Contains($symbol)) { throw "Missing $tracker $symbol" }
     }
     if ($tracker -eq 'RecruitTracker' -and !$code.Contains('OutpostCache')) { throw 'Missing recruit cache' }

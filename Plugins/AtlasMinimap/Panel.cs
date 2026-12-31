@@ -76,6 +76,14 @@ internal sealed class Panel
                     }
                 }
             }
+            else if (map.Estimate is { } nearby)
+            {
+                var inset = new Vector2(10 * scale);
+                var spot = Vector2.Clamp(Project(map.Basis.Project(nearby)), lo + inset, hi - inset);
+                draw.AddCircle(spot, 9 * scale, Ink, 24, 4 * scale);
+                draw.AddCircle(spot, 9 * scale, Gold, 24, 2 * scale);
+            }
+
             if (target is { } point)
             {
                 var margin = new Vector2(8 * scale);
@@ -98,11 +106,12 @@ internal sealed class Panel
             view = distance ?? $"({pin!.Value.Grid.X:0}, {pin.Value.Grid.Y:0})";
         }
         else if (map.Tracking) draw.AddRect(rightLabel - new Vector2(7, 5) * scale, rightLabel + new Vector2(7, 5) * scale, Gold, 1, ImDrawFlags.None, 2 * scale);
+        else if (map.Estimate.HasValue) draw.AddCircle(rightLabel, 6 * scale, Gold, 20, 2 * scale);
         var fontSize = Math.Min(16 * scale, ImGui.GetFontSize() * 114 * scale /
             Math.Max(1, Math.Max(ImGui.CalcTextSize(origin).X, ImGui.CalcTextSize(view).X)));
         var textOffset = new Vector2(15 * scale, -fontSize / 2);
         if (map.Start.HasValue || map.Player.HasValue) draw.AddText(ImGui.GetFont(), fontSize, leftLabel + textOffset, 0xfff9f0db, origin);
-        if (map.Tracking || target.HasValue) draw.AddText(ImGui.GetFont(), fontSize, rightLabel + textOffset, 0xfff9f0db, view);
+        draw.AddText(ImGui.GetFont(), fontSize, rightLabel + textOffset, map.Tracking || target.HasValue ? 0xfff9f0db : Gold, view);
     }
 
     private static void Diamond(ImDrawListPtr draw, Vector2 point, uint color, float scale)

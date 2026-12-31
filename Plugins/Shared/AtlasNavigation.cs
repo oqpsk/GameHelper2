@@ -22,7 +22,10 @@ internal sealed class AtlasNavigation
     private long lastGood;
     private long lastFrame;
     private readonly List<AtlasMapNode> anchors = new();
-    private readonly List<(AtlasMapNode Node, float Distance)> nearest = new();
+    private readonly List<(AtlasMapNode Node, Vector2 Screen, float Distance)> nearby = new();
+    private readonly Dictionary<nint, AtlasMapNode> byAddress = new();
+    private bool resample;
+    private const string OrientationKey = "oqpsk.AtlasNavigation.axes.v1";
     private readonly Dictionary<int, GridKey> byIndex = new();
 
     internal static (string Source, Vector2 Grid, uint Color)? Current(string character)
@@ -49,8 +52,11 @@ internal sealed class AtlasNavigation
     {
         if (publisher) AppDomain.CurrentDomain.SetData(CameraKey, null);
         this.head = null;
+        this.count = 0;
         this.anchors.Clear();
-        this.nearest.Clear();
+        this.nearby.Clear();
+        this.byAddress.Clear();
+        this.resample = false;
         this.byIndex.Clear();
         this.fallback.CloseView();
         this.nextRetry = this.lastFrame = this.lastGood = 0;
@@ -59,7 +65,15 @@ internal sealed class AtlasNavigation
     internal void Update(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps, IReadOnlyList<PlayerMarker> markers,
         Vector2 display, long now, Overview map, string character)
     {
+        // A plugin reload loses its local state. Only reuse the linear axes;
+        // the viewport, zoom and player must be measured on the current Atlas.
+        if (!map.HasAxes && AppDomain.CurrentDomain.GetData(OrientationKey) is
+            (string owner, Vector2 x, Vector2 y) && owner == character)
+            map.RestoreAxes(x, y);
+        var revision = map.Revision;
         this.Track(atlas, maps, markers, display, now, map, true);
+        if (map.Tracking && map.Revision != revision)
+            AppDomain.CurrentDomain.SetData(OrientationKey, (character, map.Basis.X, map.Basis.Y));
         if (map.Tracking)
             AppDomain.CurrentDomain.SetData(CameraKey, (character, display, map.Basis.X, map.Basis.Y,
                 map.Center, map.Zoom, map.Player.HasValue, map.Player.GetValueOrDefault(), this.lastGood));
@@ -69,19 +83,53 @@ internal sealed class AtlasNavigation
     private void Track(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps, IReadOnlyList<PlayerMarker> markers,
         Vector2 display, long now, Overview map, bool terrain)
     {
-        if (now >= this.nextRetry)
+        var refresh = this.IndexSnapshot(maps, markers, map, terrain);
+        if (refresh || now >= this.nextRetry)
         {
-            if (this.SampleView(atlas, maps, display, map, terrain)) this.lastGood = now;
-            else this.nextRetry = now + 80;
+            if (this.SampleView(atlas, display, map, refresh))
+            {
+                this.lastGood = now;
+                this.nextRetry = 0;
+            }
+            else this.nextRetry = now + 100;
         }
-        if (now - this.lastGood > 350) map.Lost();
-        if (maps.Count == 0 || this.head == null) return;
+
+        if (now - this.lastGood > 500) map.Lost();
+    }
+
+    // The host reuses the list but replaces the nodes. Marker resolution and
+    // terrain updates must continue even when a frame cannot be calibrated.
+    internal bool IndexSnapshot(IReadOnlyList<AtlasMapNode> maps, IReadOnlyList<PlayerMarker> markers,
+        Overview map, bool terrain)
+    {
+        var refresh = !ReferenceEquals(maps.FirstOrDefault(), this.head) || maps.Count != this.count;
+        if (refresh)
+        {
+            this.nearby.Clear();
+            this.anchors.Clear();
+            map.Estimate = null;
+            this.byIndex.Clear();
+            this.byAddress.Clear();
+            foreach (var node in maps)
+            {
+                var key = Key(node);
+                if (terrain) map.Add(key, node.BiomeId, node.IsMistNode);
+                if (!node.IsMistNode) this.byIndex[node.Index] = key;
+                if (node.Address != 0) this.byAddress[node.Address] = node;
+            }
+
+            this.head = maps.FirstOrDefault();
+            this.count = maps.Count;
+        }
+
         foreach (var marker in markers)
         {
             if (!this.byIndex.TryGetValue(marker.MapNodeIndex, out var key)) continue;
             map.Locate(key);
             break;
         }
+
+        return refresh;
     }
 
     internal (Vector2 From, Vector2 To)? Guide(string character, UiElementBase atlas,
@@ -130,62 +178,106 @@ internal sealed class AtlasNavigation
         return float.IsFinite(center.X) && float.IsFinite(center.Y) ? center : null;
     }
 
-    private bool SampleView(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps, Vector2 display, Overview map, bool terrain)
+    private bool SampleView(UiElementBase atlas, Vector2 display, Overview map, bool refresh)
     {
-        if (maps.Count == 0) return false;
-        var refresh = this.head == null || !ReferenceEquals(maps[0], this.head) || this.count != maps.Count;
-        if (refresh)
-        {
-            this.byIndex.Clear();
-            foreach (var node in maps)
-            {
-                var key = Key(node);
-                if (terrain) map.Add(key, node.BiomeId, node.IsMistNode);
-                if (!node.IsMistNode) this.byIndex[node.Index] = key;
-            }
-
-            this.head = maps[0];
-            this.count = maps.Count;
-            // Reuse nearby live widgets while panning. Samples are for the
-            // moving frame only. Hidden cells still contribute to geography.
-            this.anchors.Clear();
-            this.nearest.Clear();
-            foreach (var node in maps)
-            {
-                var child = atlas[node.Index];
-                if (child?.Address != node.Address || Center(child) is not { } point) continue;
-                if (point.X < -display.X || point.X > 2 * display.X ||
-                    point.Y < -display.Y || point.Y > 2 * display.Y) continue;
-                this.nearest.Add((node, Vector2.DistanceSquared(point, display * .5f)));
-            }
-
-            this.nearest.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
-            var step = Math.Max(1, Math.Min(160, this.nearest.Count) / 20);
-            for (var i = 0; i < this.nearest.Count && this.anchors.Count < 20; i += step)
-                this.anchors.Add(this.nearest[i].Node);
-        }
-
+        if (this.head == null) return false;
         Span<Sample> samples = stackalloc Sample[20];
-        var n = 0;
-        foreach (var node in this.anchors)
+        if (!refresh && !this.resample && this.anchors.Count > 0)
         {
-            if (Center(atlas.FindChildByAddress(node.Index, node.Address)) is not { } point ||
-                point.X < -display.X || point.X > 2 * display.X ||
-                point.Y < -display.Y || point.Y > 2 * display.Y) continue;
-            var grid = Key(node).Point;
-            var duplicate = false;
-            for (var i = 0; i < n; i++)
-                if (samples[i].Grid == grid || samples[i].Screen == point) { duplicate = true; break; }
-            if (!duplicate) samples[n++] = new Sample(grid, point);
+            var n = 0;
+            foreach (var node in this.anchors)
+            {
+                if (Center(atlas.FindChildByAddress(node.Index, node.Address)) is not { } point ||
+                    !InRange(point, display, 1)) continue;
+                Append(samples, ref n, new(Key(node).Point, point));
+            }
+
+            if (n >= 3 && map.Track(samples[..n], display, false)) return true;
         }
 
-        // A single stale pair can imply an arbitrary pan or scale near fog.
-        if (n < 3 || !map.Track(samples[..n], display, refresh))
+        // Match the current widget order by address, even if every saved
+        // child index has shifted since the last node snapshot.
+        this.nearby.Clear();
+        var total = atlas.TotalChildrens;
+        if (total is <= 0 or > 30000)
         {
-            this.head = null; // resample nearby anchors even when GH reuses the snapshot
+            map.Estimate = null;
             return false;
         }
+        for (var i = 0; i < total; i++)
+        {
+            var child = atlas[i];
+            if (child != null && this.byAddress.ContainsKey(child.Address) && Center(child) is { } point)
+                this.AddWidget(child.Address, point, display);
+        }
 
+        this.resample = !this.FitNearby(map, display, refresh);
+        return !this.resample;
+    }
+
+    internal void AddWidget(nint address, Vector2 point, Vector2 display)
+    {
+        if (this.byAddress.TryGetValue(address, out var node) && InRange(point, display, 2))
+            this.nearby.Add((node, point, Vector2.DistanceSquared(point, display * .5f)));
+    }
+
+    private static bool InRange(Vector2 p, Vector2 display, int margin) =>
+        p.X >= -margin * display.X && p.X <= (1 + margin) * display.X &&
+        p.Y >= -margin * display.Y && p.Y <= (1 + margin) * display.Y;
+
+    private static bool Append(Span<Sample> samples, ref int count, Sample next)
+    {
+        for (var j = 0; j < count; j++)
+            if (samples[j].Grid == next.Grid || samples[j].Screen == next.Screen) return false;
+        samples[count++] = next;
         return true;
+    }
+
+    // Spread anchors across the screen. Sampling every Nth child used to
+    // repeatedly select the same row or overlapping fog placeholders.
+    internal bool FitNearby(Overview map, Vector2 display, bool refresh)
+    {
+        this.nearby.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        Span<Sample> samples = stackalloc Sample[20];
+        Span<int> slots = stackalloc int[20];
+        map.Estimate = null;
+        for (var pass = 0; pass < 3; pass++)
+        {
+            this.anchors.Clear();
+            slots.Fill(-1);
+            var n = 0;
+            var margin = pass == 0 ? 0 : pass == 1 ? 1 : 2;
+            for (var i = 0; i < this.nearby.Count; i++)
+            {
+                var (node, point, _) = this.nearby[i];
+                if (pass < 2 && node.IsMistNode || !InRange(point, display, margin)) continue;
+                var uv = (point / display + new Vector2(margin)) / (2 * margin + 1);
+                var slot = Math.Min(4, (int)(5 * uv.X)) + 5 * Math.Min(3, (int)(4 * uv.Y));
+                if (slots[slot] == -1) slots[slot] = i;
+            }
+
+            // Fill remaining slots from nearest unique widgets.
+            for (var k = -slots.Length; k < this.nearby.Count && n < samples.Length; k++)
+            {
+                var i = k < 0 ? slots[k + slots.Length] : k;
+                if (i < 0) continue;
+                var (node, point, _) = this.nearby[i];
+                if (pass < 2 && node.IsMistNode || !InRange(point, display, margin)) continue;
+                if (Append(samples, ref n, new(Key(node).Point, point))) this.anchors.Add(node);
+            }
+
+            if (pass == 0) map.Estimate = Overview.NearestVisible(samples[..n], display);
+            if (n < 3 && !(n == 2 && pass == 0 && map.HasAxes)) continue;
+            if (!map.Track(samples[..n], display, refresh, pass == 0))
+            {
+                // Never count multiple fits of one GH snapshot as new evidence.
+                if (map.Start.HasValue) refresh = false;
+                continue;
+            }
+            map.Estimate = null;
+            return true;
+        }
+
+        return false;
     }
 }
