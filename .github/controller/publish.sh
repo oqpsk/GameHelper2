@@ -21,6 +21,8 @@ if ! gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft-s
     gh release create "$tag" --draft --verify-tag --title "GameHelper2 $tag (Windows x64)" \
         --notes "Unofficial controller build based on [Gordin/GameHelper2 $TAG](https://github.com/Gordin/GameHelper2/releases/tag/$TAG) ($UPSTREAM_SHA).
 
+**Input switching** — Restart GameHelper after updating the host. During a keyboard/controller change, GameHelper drops stale UI references and pauses plugin drawing until the new layout stays consistent for at least 400 ms and three samples. Local diagnostics in logs/plugins.log record HUD pauses and resumptions. This protects the overlay during transitions. Client crashes can have other causes.
+
 **Atlas navigation** — Select a recruitment outpost or a linked hideout to share one destination between the two trackers and AtlasMinimap. A diamond on the overview marks the destination. Its distance is straight-line grid distance from your map, independent of the number of maps to clear. If your map is unknown, coordinates replace distance. Select again to clear. Both trackers also work independently. Off-screen guidance follows a calibrated grid projection and switches to the exact widget near the destination.
 
 RecruitTracker saves known outposts per character under LocalAppData/GameHelper2/RecruitTracker. Cached rows are selectable even after changing areas or restarting. Stock and route counts require fresh data. Existing in-memory observations from older plugin versions cannot be imported. Browse a region once to record its outposts.

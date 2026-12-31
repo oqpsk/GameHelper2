@@ -617,7 +617,7 @@ namespace GameHelper.Plugin
                     disableRendering = !disableRendering;
                 }
 
-                if (disableRendering)
+                if (disableRendering || Core.States.InGameStateObject.IsInputTransition)
                 {
                     continue;
                 }

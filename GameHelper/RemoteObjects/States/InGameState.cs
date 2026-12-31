@@ -11,6 +11,8 @@ namespace GameHelper.RemoteObjects.States
     using GameOffsets.Objects.States;
     using GameOffsets.Objects.UiElement;
     using InGameStateObjects;
+    using RemoteEnums;
+    using GameHelper.Plugin;
     using GameHelper.Utils;
 
     /// <summary>
@@ -18,7 +20,12 @@ namespace GameHelper.RemoteObjects.States
     /// </summary>
     public class InGameState : RemoteObjectBase
     {
+        private readonly InputTransitionGuard inputGuard = new();
         private IntPtr uiRootAddress;
+
+        internal bool IsInputTransition =>
+            Core.States.GameCurrentState is GameStateTypes.InGameState or GameStateTypes.EscapeState &&
+            !this.inputGuard.Ready;
 
         /// <summary>
         ///     Gets the address of the UiRoot UiElement.
@@ -68,9 +75,15 @@ namespace GameHelper.RemoteObjects.States
         protected override void CleanUpData()
         {
             this.CurrentAreaInstance.Address = IntPtr.Zero;
+            this.CurrentWorldInstance.Address = IntPtr.Zero;
+            this.inputGuard.Reset();
+            this.ClearHud();
+        }
+
+        private void ClearHud()
+        {
             this.uiRootAddress = IntPtr.Zero;
             this.GameUi.Address = IntPtr.Zero;
-            this.CurrentWorldInstance.Address = IntPtr.Zero;
             this.MouseOverEntity.Address = IntPtr.Zero;
         }
 
@@ -82,18 +95,51 @@ namespace GameHelper.RemoteObjects.States
             this.CurrentAreaInstance.Address = data.AreaInstanceData;
             this.CurrentWorldInstance.Address = data.WorldData;
 
-            if (data.InputStatePtr != IntPtr.Zero && reader.TryReadMemory<InputStateOffsets>(data.InputStatePtr, out var input))
+            if (Core.States.GameCurrentState is not (GameStateTypes.InGameState or GameStateTypes.EscapeState))
             {
-                Core.GHSettings.EnableControllerMode = input.Mode == 1;
+                this.inputGuard.Reset();
+                this.ClearHud();
+                return;
             }
 
-            UiElementBaseOffset ui = default;
-            var validUi = data.GameUiPtr != IntPtr.Zero &&
-                reader.TryReadMemory<UiElementBaseOffset>(data.GameUiPtr, out ui) && ui.Self == data.GameUiPtr;
-            this.GameUi.Address = validUi ? data.GameUiPtr : IntPtr.Zero;
-            this.uiRootAddress = validUi ? ui.ParentPtr : IntPtr.Zero;
+            // A switch can reuse both addresses. Never interpret a failed read as keyboard mode.
+            var wasReady = this.inputGuard.Ready;
+            if (data.InputStatePtr == IntPtr.Zero ||
+                !reader.TryReadMemory<InputStateOffsets>(data.InputStatePtr, out var input) ||
+                data.GameUiPtr == IntPtr.Zero ||
+                !reader.TryReadMemory<UiElementBaseOffset>(data.GameUiPtr, out var ui) ||
+                ui.Self != data.GameUiPtr)
+            {
+                this.inputGuard.Reset();
+                this.ClearHud();
+                if (wasReady)
+                {
+                    PluginLog.Write("HUD unavailable, waiting for a stable layout.", source: "Input");
+                }
 
+                return;
+            }
+
+            if (!this.inputGuard.Observe(input.Mode, data.GameUiPtr, ui.ParentPtr, Environment.TickCount64))
+            {
+                // ImportantUiElements also runs its own coroutine later in the frame.
+                this.ClearHud();
+                if (wasReady)
+                {
+                    PluginLog.Write($"HUD paused, observed mode {input.Mode}.", source: "Input");
+                }
+
+                return;
+            }
+
+            Core.GHSettings.EnableControllerMode = input.Mode == 1;
+            this.uiRootAddress = ui.ParentPtr;
+            this.GameUi.Address = data.GameUiPtr;
             this.MouseOverEntity.Address = this.ReadMouseOverEntityAddress(reader, data.MouseOverHostPtr);
+            if (!wasReady)
+            {
+                PluginLog.Write($"HUD ready, mode {input.Mode}.", source: "Input");
+            }
         }
 
         /// <summary>
@@ -129,6 +175,8 @@ namespace GameHelper.RemoteObjects.States
                 }
                 catch (Exception ex)
                 {
+                    this.inputGuard.Reset();
+                    this.ClearHud();
                     Console.WriteLine($"[InGameState.OnPerFrame] {ex}");
                 }
             }

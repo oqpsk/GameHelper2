@@ -84,7 +84,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         private readonly UiElementParents rootCache;
         private readonly UiElementParents passiveSkillTreeCache;
         private bool? lastControllerMode;
-        private readonly MapUiResolver.ControllerFallback controllerMaps = new();
+        private MapUiResolver.ControllerFallback controllerMaps = new();
         private readonly List<AtlasMapNode> atlasMaps = new();
         private readonly List<AtlasRegionButton> atlasOceanButtons = new();
         private readonly List<PlayerMarker> atlasMarkers = new();
@@ -476,6 +476,9 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         protected override void CleanUpData()
         {
             this.lastControllerMode = null;
+            this.controllerMaps = new();
+            this.atlasOceanButtons.Clear();
+            this.atlasMarkers.Clear();
             this.rootCache.Clear();
             this.ClearSkillNodes();
             this.passiveskilltreenodes.Address = IntPtr.Zero;

@@ -58,6 +58,9 @@ foreach ($tracker in 'HideoutTracker', 'RecruitTracker') {
     }
 }
 $hostCode = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $stage.FullName 'GameHelper/GameHelper.dll')))
+if (!$hostCode.Contains('InputTransitionGuard') -or !$hostCode.Contains('get_IsInputTransition')) {
+    throw 'Missing input transition protection'
+}
 if (!$hostCode.Contains('ControllerAtlasResolver') -or !$hostCode.Contains('EnsureRecruitGlyphs')) {
     throw 'Missing controller Atlas or RecruitTracker font support'
 }

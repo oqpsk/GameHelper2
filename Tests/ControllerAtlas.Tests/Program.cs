@@ -2,6 +2,7 @@
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
+using GameHelper.RemoteObjects.States;
 using GameHelper.RemoteObjects.UiElement;
 using GameOffsets.Natives;
 using GameOffsets.Objects.UiElement;
@@ -37,6 +38,50 @@ Run("validate direct world map and reject malformed vector", () =>
     tree.Elements[world] = tree.Elements[world] with { ChildrensPtr = default };
     Assert(tree.Resolve() == 0, "Accepted empty map.");
 });
+Run("input transition with reused HUD in both directions", () =>
+{
+    var guard = new InputTransitionGuard();
+    foreach (byte mode in new byte[] { 0, 1, 0 })
+    {
+        Assert(!guard.Observe(mode, 10, 20, 0) && !guard.Ready, "Traversed a new mode immediately.");
+        Assert(!guard.Observe(mode, 10, 20, 16), "Two frames are insufficient.");
+        Assert(!guard.Observe(mode, 10, 20, 399), "Resumed early.");
+        Assert(guard.Observe(mode, 10, 20, 400) && guard.Ready, "Stable HUD stayed paused.");
+        Assert(guard.Observe(mode, 10, 20, 410), "Stable frame interrupted.");
+    }
+});
+
+Run("input transition resets on replaced HUD or parent and missed reads", () =>
+{
+    var guard = new InputTransitionGuard();
+    guard.Observe(1, 10, 20, 0);
+    guard.Observe(1, 10, 20, 10);
+    Assert(!guard.Observe(1, 11, 20, 500), "Replaced HUD accepted.");
+    guard.Observe(1, 11, 20, 510);
+    Assert(!guard.Observe(1, 11, 21, 1000), "Replaced root accepted.");
+    Assert(!guard.Observe(1, 11, 21, 2000), "Long frame bypassed sample count.");
+    Assert(guard.Observe(1, 11, 21, 2100), "Failed to recover at low FPS.");
+    Assert(!guard.Observe(2, 11, 21, 2101) && !guard.Ready, "Unknown mode accepted.");
+    Assert(!guard.Observe(1, 0, 21, 2200), "Missing HUD accepted.");
+    Assert(!guard.Observe(1, 11, 0, 2300), "Missing root accepted.");
+    guard.Observe(1, 11, 21, 2400);
+    guard.Observe(1, 11, 21, 2500);
+    guard.Reset();
+    Assert(!guard.Observe(1, 11, 21, 3000), "Reused samples across detach.");
+});
+
+Run("input transition rapid flips and recovery", () =>
+{
+    var guard = new InputTransitionGuard();
+    for (var i = 0; i < 10000; i++)
+    {
+        Assert(!guard.Observe((byte)(i % 2), 10, 20, i), "Transient frame escaped.");
+    }
+
+    Assert(!guard.Observe(1, 10, 20, 10000), "Resumed after one stable frame.");
+    Assert(guard.Observe(1, 10, 20, 10400), "Did not recover.");
+});
+
 Console.WriteLine($"Passed {passed} controller Atlas checks.");
 
 void Run(string name, Action test)
