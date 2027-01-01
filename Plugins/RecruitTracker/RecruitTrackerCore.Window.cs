@@ -6,7 +6,6 @@ namespace RecruitTracker
 {
     using System.Globalization;
     using System.Numerics;
-    using GameHelper.RemoteObjects.States.InGameStateObjects;
     using GameHelper.Utils;
     using ImGuiNET;
     using Grid = GameOffsets.Natives.StdTuple2D<int>;
@@ -165,7 +164,7 @@ namespace RecruitTracker
                 .Where(o => query.Length == 0 || o.Recruit.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                             o.Recruit.Tags.Any(t => t.StartsWith(query, StringComparison.OrdinalIgnoreCase)))
                 .GroupBy(o => o.Recruit.Name)
-                .Select(g => g.OrderBy(o => o.MapsAway ?? int.MaxValue).ThenBy(o => o.IsCompleted)
+                .Select(g => g.OrderBy(o => o.MapsAway ?? int.MaxValue).ThenBy(o => o.Estimated).ThenBy(o => o.IsCompleted)
                     .ThenBy(o => o.Grid.X).ThenBy(o => o.Grid.Y).ToList())
                 .ToList();
 
@@ -227,7 +226,7 @@ namespace RecruitTracker
             Cell(Number(recruit.Power));
             Cell(Number(group.Count));
             Cell(Units(group) is { } units ? Number(units) : string.Empty);
-            Cell(this.Distance(group[0]));
+            this.DistanceCell(group[0]);
             if (expanded)
             {
                 foreach (var outpost in group) this.DrawOutpost(outpost);
@@ -260,16 +259,25 @@ namespace RecruitTracker
             Cell(string.Empty);
             Cell(string.Empty);
             Cell(o.IsLoaded && o.Units is { } units ? Number(units) : string.Empty);
-            Cell(this.Distance(o));
+            this.DistanceCell(o);
         }
 
-        private string Distance(Outpost o) => o switch
+        internal static string DistanceText(Outpost o, string completed, string open) => o switch
         {
-            { IsCompleted: true } => this.T("window.completed", "completed"),
-            { IsLoaded: false } => this.T("window.cached", "cached"),
-            { State: AtlasMapNodeState.AccessibleNow } => this.T("window.open", "open"),
-            { MapsAway: { } maps } => Number(maps),
+            { IsCompleted: true } => completed,
+            { MapsAway: 0, Estimated: false } => open,
+            { MapsAway: { } maps } => (o.Estimated ? "~" : string.Empty) + Number(maps),
             _ => "-",
         };
+
+        private void DistanceCell(Outpost o)
+        {
+            Cell(DistanceText(o, this.T("window.completed", "completed"), this.T("window.open", "open")));
+            if (o.IsCompleted || !ImGui.IsItemHovered()) return;
+            if (o.Estimated)
+                ImGui.SetTooltip(this.T("window.estimated", "Based on saved routes. Updates when the area loads."));
+            else if (!o.MapsAway.HasValue)
+                ImGui.SetTooltip(this.T("window.unknown", "No route recorded yet. Pan over the connecting maps once."));
+        }
     }
 }

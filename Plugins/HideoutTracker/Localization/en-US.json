@@ -16,5 +16,7 @@
   "route.width": "Line width",
   "current": "{0} hideouts",
   "scale": "UI scale",
-  "pending": "Pending"
+  "pending": "Pending",
+  "estimated": "Based on saved routes. Updates when the area loads.",
+  "fog": "Last known distance. Guidance is paused in fog."
 }

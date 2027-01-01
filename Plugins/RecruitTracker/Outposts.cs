@@ -8,23 +8,26 @@ namespace RecruitTracker
     using GameHelper.RemoteEnums;
     using GameHelper.RemoteObjects.States.InGameStateObjects;
     using GameOffsets.Objects.UiElement;
+    using TrackerUI;
     using Grid = GameOffsets.Natives.StdTuple2D<int>;
 
     /// <summary>What is remembered about an outpost while the game has it unloaded.</summary>
-    internal sealed record SeenOutpost(Recruit Recruit, AtlasMapNodeState State, int? Units);
+    internal sealed record SeenOutpost(Recruit Recruit, AtlasMapNodeState State, int? Units)
+    {
+        public int? LastMapsAway { get; init; }
+    }
 
     /// <summary>An outpost to show. Index is -1 when the game doesn't have it loaded right now.</summary>
-    internal sealed record Outpost(Grid Grid, Recruit Recruit, AtlasMapNodeState State, int Index, List<Grid>? Path)
+    internal sealed record Outpost(Grid Grid, Recruit Recruit, AtlasMapNodeState State, int Index, int? MapsAway, bool Estimated)
     {
         /// <summary>Gets the units left to hire; null while the outpost is locked or completed.</summary>
         public int? Units { get; init; }
 
+        internal nint Widget { get; init; }
+
         public bool IsCompleted => this.State == AtlasMapNodeState.CompletedBase;
 
         public bool IsLoaded => this.Index >= 0;
-
-        /// <summary>Gets the number of maps to finish before this outpost opens; null when completed or unknown.</summary>
-        public int? MapsAway => this.Path == null || this.IsCompleted ? null : this.Path.Count - 1;
     }
 
     /// <summary>Reads outposts from the loaded atlas nodes and merges them with the remembered ones.</summary>
@@ -40,6 +43,7 @@ namespace RecruitTracker
 
         private readonly Dictionary<Grid, SeenOutpost> seen = new();
         private readonly OutpostCache cache = new();
+        private readonly AtlasRoutes routes = new();
         private bool dirty;
         private long nextSave;
 
@@ -47,6 +51,8 @@ namespace RecruitTracker
         {
             this.Clear();
             this.cache.Open(character, table.Rows, this.seen);
+            this.routes.Restore(this.cache.ReadRoutes());
+            this.Rebuild([]);
         }
 
         public void Checkpoint()
@@ -56,7 +62,7 @@ namespace RecruitTracker
 
         private void Save()
         {
-            if (this.dirty && this.cache.Save(this.seen)) this.dirty = false;
+            if (this.dirty && this.cache.Save(this.seen, this.routes.Nodes)) this.dirty = false;
             this.nextSave = Environment.TickCount64 + 4000;
         }
 
@@ -70,6 +76,7 @@ namespace RecruitTracker
             this.dirty = false;
             this.nextSave = 0;
             this.seen.Clear();
+            this.routes.Restore([]);
             this.Outposts = [];
         }
 
@@ -78,45 +85,77 @@ namespace RecruitTracker
             var outposts = nodes.Where(n => !n.IsMistNode && n.MapId == OutpostMapId).ToList();
             if (!LayoutLooksRight(nodes, outposts, table, out var indexes))
             {
-                // Wrong names are worse than none.
-                this.Status = "outpost data looks wrong; the plugin needs an update";
-                this.Outposts = [];
+                this.UseSaved();
                 return;
             }
 
+            // Duplicate widgets can briefly occupy the same grid during a pan.
+            var outpostGrids = outposts.Select(n => RouteKey.From(n.GridPosition)).ToHashSet();
             foreach (var node in nodes)
             {
-                // Something else stands where an outpost was: another atlas. Forget it.
-                if (!node.IsMistNode && node.MapId.Length > 0 && node.MapId != OutpostMapId)
+                if (!node.IsMistNode && node.MapId.Length > 0 && node.MapId != OutpostMapId &&
+                    !outpostGrids.Contains(RouteKey.From(node.GridPosition)))
                     this.dirty |= this.seen.Remove(node.GridPosition);
             }
 
-            var loaded = new Dictionary<Grid, int>();
+            var loaded = new Dictionary<Grid, AtlasMapNode>();
             for (var i = 0; i < outposts.Count; i++)
             {
                 var node = outposts[i];
-                loaded[node.GridPosition] = node.Index;
+                if (indexes[i] < 0) continue;
+                loaded[node.GridPosition] = node;
                 var current = new SeenOutpost(table.Rows[indexes[i]], node.State, UnitsLeft(node));
-                if (this.seen.GetValueOrDefault(node.GridPosition) != current)
-                {
-                    this.dirty = true;
-                    this.seen[node.GridPosition] = current;
-                }
+                var previous = this.seen.GetValueOrDefault(node.GridPosition);
+                if (previous?.Recruit == current.Recruit && previous.State == current.State)
+                    current = current with { LastMapsAway = previous.LastMapsAway, Units = current.Units ?? previous.Units };
+                if (previous == current) continue;
+                this.dirty = true;
+                this.seen[node.GridPosition] = current;
             }
 
+            var reliable = nodes.Where(n => !n.IsMistNode && n.MapId.Length > 0 &&
+                (n.MapId == OutpostMapId ? loaded.ContainsKey(n.GridPosition) : !outpostGrids.Contains(RouteKey.From(n.GridPosition))));
+            this.dirty |= this.routes.Update(reliable.Select(n =>
+                RouteNode.Create(n.GridPosition, n.State, n.MapId, n.PlayerHideout != null, n.ConnectedGridPositions)));
+            this.Rebuild(loaded);
             this.Checkpoint();
-            var routes = new Routes(nodes);
-            var result = new List<Outpost>();
+        }
+
+        internal void UseSaved()
+        {
+            // An Atlas rebuild can invalidate the whole sample. Never drop the list or the pin.
+            this.Rebuild([]);
+            this.Status = "Refreshing atlas...";
+            this.Checkpoint();
+        }
+
+        private void Rebuild(Dictionary<Grid, AtlasMapNode> loaded)
+        {
+            var result = new List<Outpost>(this.seen.Count);
             foreach (var (grid, s) in this.seen)
             {
-                var outpost = loaded.TryGetValue(grid, out var index)
-                    ? new Outpost(grid, s.Recruit, s.State, index, routes.To(grid))
-                    : new Outpost(grid, s.Recruit, s.State, -1, null);
-                result.Add(outpost with { Units = s.Units });
+                bool isLoaded = loaded.TryGetValue(grid, out var node);
+                var (count, estimated) = s.State switch
+                {
+                    AtlasMapNodeState.CompletedBase => ((int?)null, false),
+                    AtlasMapNodeState.AccessibleNow => (0, !isLoaded),
+                    _ => this.routes.Resolve(grid, isLoaded, s.LastMapsAway),
+                };
+                if (count is > 0 && count != s.LastMapsAway)
+                {
+                    this.seen[grid] = s with { LastMapsAway = count };
+                    this.dirty = true;
+                }
+
+                result.Add(new Outpost(grid, s.Recruit, s.State, node?.Index ?? -1, count, estimated)
+                {
+                    Units = s.Units,
+                    Widget = node?.Address ?? 0,
+                });
             }
 
             this.Outposts = result;
-            this.Status = $"{outposts.Count} outposts loaded, {this.seen.Count} known";
+            this.Status = $"{loaded.Count} outposts loaded, {this.seen.Count} known";
         }
 
         // The node's stat list holds (stat, value) pairs. The game leaves out stats that are 0, so an
@@ -140,6 +179,13 @@ namespace RecruitTracker
             return 0;
         }
 
+        internal static bool ValidSample(int[] indexes)
+        {
+            int valid = indexes.Count(i => i >= 0);
+            return indexes.Length == 0 || (valid > 0 && valid * 2 >= indexes.Length &&
+                (valid < 20 || indexes.Where(i => i >= 0).Distinct().Take(2).Count() == 2));
+        }
+
         // The index byte is 0 on every other map. After a patch moves it, ordinary maps would hold
         // random values there, or outposts would point past the end of the table.
         private static bool LayoutLooksRight(IReadOnlyList<AtlasMapNode> nodes, List<AtlasMapNode> outposts,
@@ -148,56 +194,16 @@ namespace RecruitTracker
             indexes = new int[outposts.Count];
             for (var i = 0; i < outposts.Count; i++)
             {
-                if (!Core.Process.TryRead<byte>(outposts[i].Address + RecruitIndexOffset, out var index) ||
-                    index >= table.Rows.Count)
-                    return false;
-                indexes[i] = index;
+                // Skip a disappearing widget, while allowing other rows to refresh normally.
+                indexes[i] = Core.Process.TryRead<byte>(outposts[i].Address + RecruitIndexOffset, out var index) &&
+                    index < table.Rows.Count ? index : -1;
             }
 
-            if (outposts.Count >= 20 && indexes.Distinct().Count() == 1) return false;
+            if (!ValidSample(indexes)) return false;
             var others = nodes.Where(n => n.MapId.Length > 0 && n.MapId != OutpostMapId).Take(50).ToList();
             var nonZero = others.Count(n =>
                 Core.Process.TryRead<byte>(n.Address + RecruitIndexOffset, out var value) && value != 0);
             return nonZero <= others.Count / 5;
-        }
-
-        /// <summary>Fewest-maps routes from the maps that can be opened now.</summary>
-        private sealed class Routes
-        {
-            private readonly Dictionary<Grid, Grid> cameFrom = new();
-            private readonly HashSet<Grid> open = new();
-
-            public Routes(IReadOnlyList<AtlasMapNode> nodes)
-            {
-                var byGrid = new Dictionary<Grid, AtlasMapNode>();
-                foreach (var node in nodes) if (!node.IsMistNode) byGrid[node.GridPosition] = node;
-
-                var queue = new Queue<Grid>();
-                foreach (var node in byGrid.Values.Where(n => n.State == AtlasMapNodeState.AccessibleNow))
-                {
-                    this.open.Add(node.GridPosition);
-                    queue.Enqueue(node.GridPosition);
-                }
-
-                while (queue.TryDequeue(out var current))
-                {
-                    // An outpost is a dead end: nothing is reached through it.
-                    if (!byGrid.TryGetValue(current, out var node) || node.MapId == OutpostMapId) continue;
-                    foreach (var next in node.ConnectedGridPositions)
-                    {
-                        if (byGrid.ContainsKey(next) && !this.open.Contains(next) && this.cameFrom.TryAdd(next, current)) queue.Enqueue(next);
-                    }
-                }
-            }
-
-            public List<Grid>? To(Grid target)
-            {
-                if (!this.open.Contains(target) && !this.cameFrom.ContainsKey(target)) return null;
-                var path = new List<Grid> { target };
-                while (this.cameFrom.TryGetValue(path[^1], out var previous)) path.Add(previous);
-                path.Reverse();
-                return path;
-            }
         }
     }
 }

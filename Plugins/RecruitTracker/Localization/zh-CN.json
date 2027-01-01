@@ -40,5 +40,6 @@
   "route.color": "路线颜色",
   "route.width": "线条粗细",
   "scale": "界面缩放",
-  "window.cached": "已缓存"
+  "window.estimated": "根据已记录的路线估算，区域加载后自动更新。",
+  "window.unknown": "尚无可用路线。将舆图移到沿途区域一次即可记录。"
 }

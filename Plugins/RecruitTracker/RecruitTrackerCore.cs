@@ -24,7 +24,6 @@ namespace RecruitTracker
     /// </summary>
     public sealed partial class RecruitTrackerCore : PCore<RecruitTrackerSettings>
     {
-        private static readonly TimeSpan ErrorPause = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan TableRetry = TimeSpan.FromSeconds(10);
         private readonly OutpostTracker tracker = new();
@@ -44,7 +43,7 @@ namespace RecruitTracker
         private int detectedFaction;
         private string character = string.Empty;
         private string lastError = string.Empty;
-        private DateTime pausedUntil = DateTime.MinValue;
+        private DateTime nextErrorLog = DateTime.MinValue;
         private DateTime nextRefresh = DateTime.MinValue;
         private DateTime nextTableTry = DateTime.MinValue;
 
@@ -108,7 +107,6 @@ namespace RecruitTracker
         public override void DrawUI()
         {
             var now = DateTime.UtcNow;
-            if (now < this.pausedUntil) return;
             try
             {
                 var ui = Core.States.InGameStateObject.GameUi;
@@ -135,20 +133,33 @@ namespace RecruitTracker
                 if (now >= this.nextRefresh)
                 {
                     this.nextRefresh = now + RefreshInterval;
-                    this.detectedFaction = DetectFaction();
-                    this.tracker.Update(ui.AtlasMaps, this.table);
+                    try
+                    {
+                        this.detectedFaction = DetectFaction();
+                        this.tracker.Update(ui.AtlasMaps, this.table);
+                    }
+                    catch (Exception ex)
+                    {
+                        this.tracker.UseSaved();
+                        this.Report(ex, "Atlas refresh");
+                    }
                 }
 
                 this.DrawScaled(atlas, ui.AtlasMaps);
             }
             catch (Exception ex)
             {
-                // Never let a layout change break the overlay: pause this plugin and log once.
-                this.lastError = ex.Message;
-                this.pausedUntil = now + ErrorPause;
-                Console.WriteLine($"[RecruitTracker] paused for {ErrorPause.TotalSeconds:0} s after an error: {ex}");
-                return;
+                this.Report(ex, "Recruit window");
             }
+        }
+
+        private void Report(Exception ex, string stage)
+        {
+            this.lastError = ex.Message;
+            var now = DateTime.UtcNow;
+            if (now < this.nextErrorLog) return;
+            this.nextErrorLog = now + TimeSpan.FromSeconds(30);
+            this.Logger.Error(stage + " interrupted. Retrying automatically.", ex);
         }
 
         private void DrawScaled(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps)
@@ -160,7 +171,15 @@ namespace RecruitTracker
             ImGui.PushFont(font);
             try
             {
-                this.DrawAtlas(atlas, maps);
+                try
+                {
+                    this.DrawAtlas(atlas, maps);
+                }
+                catch (Exception ex)
+                {
+                    this.navigation.Reset();
+                    this.Report(ex, "Atlas labels");
+                }
                 if (this.Settings.ShowButton) this.DrawToggle();
                 if (this.Settings.ShowWindow) this.DrawWindow(zoom);
             }
@@ -327,7 +346,9 @@ namespace RecruitTracker
             {
                 var starred = this.IsStarred(o.Recruit);
                 if (!o.IsLoaded || (o != target && (!this.Shown(o) || (this.Settings.LabelStarredOnly && !starred)))) continue;
-                if (atlas[o.Index] is not { } element) continue;
+                // Never dereference a previous snapshot's index after a drag/reorder.
+                if ((uint)o.Index >= (uint)atlas.TotalChildrens ||
+                    atlas[o.Index] is not { } element || element.Address != o.Widget) continue;
                 var center = Center(element);
                 if (!OnScreen(center, display)) continue;
 

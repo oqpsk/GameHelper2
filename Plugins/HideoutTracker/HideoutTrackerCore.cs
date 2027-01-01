@@ -63,7 +63,9 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
 
     private void Clear()
     {
-        this.rewards.Reset();
+        this.rewards.Select(null);
+        this.rewards.Flush();
+        this.dirty = true;
         this.guideHold.Clear();
         AtlasNavigation.Clear(Source);
         this.navigation.Reset();
@@ -100,6 +102,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         {
             this.Clear();
             this.character = info.Name;
+            this.rewards.Open(this.character);
         }
 
         if (this.rewards.Selected.HasValue && AtlasNavigation.Superseded(this.character, Source))
@@ -125,12 +128,6 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         try
         {
             this.DrawToggle();
-            if (!this.open)
-            {
-                if (this.first != null || this.rewards.Selected.HasValue) this.Clear();
-                return;
-            }
-
             // GH replaces the immutable nodes on refresh, but reuses the containing list.
             var head = maps.FirstOrDefault();
             if (!ReferenceEquals(head, this.first) || maps.Count != this.nodes.Count)
@@ -143,6 +140,8 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
                 this.dirty = true;
             }
 
+            // Observe the Atlas even when the list is collapsed.
+            if (!this.open) return;
             this.DrawList(scale);
             if (!this.open) this.Clear();
         }
@@ -164,6 +163,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         {
             this.open = !this.open;
             this.rewards.Select(null);
+            if (!this.open) this.rewards.Flush();
         }
 
         ImGui.End();
@@ -250,7 +250,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
         ImGui.TableNextColumn();
         ImGui.TextUnformatted(group.Length.ToString());
         ImGui.TableNextColumn();
-        ImGui.TextUnformatted(this.Distance(top));
+        this.DistanceCell(top);
         if (expanded)
         {
             foreach (var spot in group)
@@ -265,15 +265,27 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
                     this.rewards.Select(grid);
                 ImGui.EndDisabled();
                 ImGui.TableSetColumnIndex(3);
-                ImGui.TextUnformatted(this.Distance(spot));
+                this.DistanceCell(spot);
             }
         }
 
         ImGui.PopID();
     }
 
-    private string Distance(RewardSpot spot) =>
-        !spot.CanGuide ? this.PluginText.T("unknown", "No link") : spot.Distance.ToString();
+    private void DistanceCell(RewardSpot spot)
+    {
+        if (spot.Distance == int.MaxValue)
+        {
+            ImGui.TextUnformatted(this.PluginText.T("unknown", "No link"));
+            return;
+        }
+
+        ImGui.TextUnformatted((spot.Estimated || spot.Mist ? "~" : string.Empty) + spot.Distance);
+        if (spot.Mist && ImGui.IsItemHovered())
+            ImGui.SetTooltip(this.PluginText.T("fog", "Last known distance. Guidance is paused in fog."));
+        else if (spot.Estimated && ImGui.IsItemHovered())
+            ImGui.SetTooltip(this.PluginText.T("estimated", "Based on saved routes. Updates when the area loads."));
+    }
 
     private void DrawStar(short key)
     {
@@ -312,7 +324,7 @@ public sealed class HideoutTrackerCore : PCore<HideoutSettings>
     private void DrawRoute(UiElementBase atlas, IReadOnlyList<AtlasMapNode> maps, IReadOnlyList<PlayerMarker> markers, Grid grid)
     {
         var target = this.rewards.Target;
-        if (target is { Mist: true })
+        if (target is not { CanGuide: true })
         {
             AtlasNavigation.Clear(Source);
             this.guideHold.Clear();

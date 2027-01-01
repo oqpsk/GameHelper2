@@ -40,10 +40,11 @@ foreach ($language in 'en-US', 'zh-CN', 'zh-Hant') {
 foreach ($tracker in 'HideoutTracker', 'RecruitTracker') {
     $root = Join-Path $stage.FullName "GameHelper/Plugins/$tracker"
     $code = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $root "$tracker.dll")))
-    foreach ($symbol in 'AtlasNavigation','FitNearby','IndexSnapshot','RouteAppearance','RouteWidth','RouteColor','GuideLine','ArrowPositions','ScalePercent','FindChildByAddress') {
+    foreach ($symbol in 'AtlasNavigation','FitNearby','IndexSnapshot','RouteAppearance','RouteWidth','RouteColor','GuideLine','ArrowPositions','ScalePercent','FindChildByAddress','AtlasRoutes','get_Estimated') {
         if (!$code.Contains($symbol)) { throw "Missing $tracker $symbol" }
     }
-    if ($tracker -eq 'RecruitTracker' -and !$code.Contains('OutpostCache')) { throw 'Missing recruit cache' }
+    if ($tracker -eq 'RecruitTracker' -and (!$code.Contains('OutpostCache') -or !$code.Contains('UseSaved'))) { throw 'Missing recruit recovery' }
+    if ($tracker -eq 'HideoutTracker' -and !$code.Contains('RewardCache')) { throw 'Missing reward cache' }
     if ($tracker -eq 'HideoutTracker' -and (!$code.Contains('ScalePercent') -or !$code.Contains('DirectGuide') -or !$code.Contains('get_IsMistNode'))) {
         throw 'Missing hideout scale, direct line or fog checks'
     }

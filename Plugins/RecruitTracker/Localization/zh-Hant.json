@@ -40,5 +40,6 @@
   "route.color": "路線顏色",
   "route.width": "線條粗細",
   "scale": "介面縮放",
-  "window.cached": "已快取"
+  "window.estimated": "根據已記錄的路線估算，區域載入後自動更新。",
+  "window.unknown": "尚無可用路線。將輿圖移到沿途區域一次即可記錄。"
 }

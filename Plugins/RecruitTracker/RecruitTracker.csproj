@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="HideoutTracker.Tests" />
+    <Compile Include="..\Shared\AtlasRoutes.cs" Link="AtlasRoutes.cs" />
     <Compile Include="..\Shared\AtlasNavigation.cs" Link="AtlasNavigation.cs" />
     <Compile Include="..\AtlasMinimap\Overview.cs" Link="Navigation\Overview.cs" />
     <Compile Include="..\Shared\RouteAppearance.cs" Link="RouteAppearance.cs" />

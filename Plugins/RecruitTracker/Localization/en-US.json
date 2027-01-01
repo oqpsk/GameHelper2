@@ -40,5 +40,6 @@
   "route.color": "Route color",
   "route.width": "Line width",
   "scale": "UI scale",
-  "window.cached": "cached"
+  "window.estimated": "Based on saved routes. Updates when the area loads.",
+  "window.unknown": "No route recorded yet. Pan over the connecting maps once."
 }
