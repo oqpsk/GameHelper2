@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\GameOffsets\GameOffsets.csproj" />
+    <Compile Include="..\..\GameHelper\RemoteObjects\UiElement\AtlasRefresh.cs" Link="AtlasRefresh.cs" />
     <Compile Include="..\..\GameHelper\RemoteObjects\States\InputTransitionGuard.cs" Link="InputTransitionGuard.cs" />
     <Compile Include="..\..\GameHelper\RemoteObjects\UiElement\ControllerAtlasResolver.cs" Link="ControllerAtlasResolver.cs" />
   </ItemGroup>

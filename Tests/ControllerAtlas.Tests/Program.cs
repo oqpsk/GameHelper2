@@ -82,6 +82,29 @@ Run("input transition rapid flips and recovery", () =>
     Assert(guard.Observe(1, 10, 20, 10400), "Did not recover.");
 });
 
+Run("Atlas close, reopen and controller panel replacement", () =>
+{
+    var refresh = new AtlasRefresh();
+    Assert(refresh.Due(1, 13916, 0), "First visible snapshot delayed.");
+    Assert(!refresh.Due(1, 13916, 799), "Large snapshot repeated early.");
+    Assert(refresh.Due(1, 13916, 800), "Stable counts must still discover changes.");
+    Assert(refresh.Due(2, 13916, 801), "New panel suppressed.");
+    refresh.Reset();
+    Assert(refresh.Due(2, 13916, 802), "Reopen suppressed.");
+    Assert(!refresh.Due(2, 30001, 803) && !refresh.Due(0, 13916, 804), "Invalid snapshot accepted.");
+    Assert(refresh.Due(2, 800, 805) && !refresh.Due(2, 800, 1154) &&
+        refresh.Due(2, 800, 1155), "Small Atlas cadence changed.");
+});
+
+Run("Rapid pan limits full snapshots regardless of frame rate", () =>
+{
+    var refresh = new AtlasRefresh();
+    var scans = 0;
+    for (var i = 0; i < 10000; i++)
+        if (refresh.Due(3, 13000 + i, i)) scans++;
+    Assert(scans == 50, $"Unexpected scan count {scans}.");
+});
+
 Console.WriteLine($"Passed {passed} controller Atlas checks.");
 
 void Run(string name, Action test)

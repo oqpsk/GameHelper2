@@ -166,6 +166,13 @@ namespace GameHelper.RemoteObjects.UiElement
         /// </summary>
         public int TotalChildrens => this.childrenAddresses.Length;
 
+        /// <summary>Validate a snapshot slot before constructing its widget. Panning can recycle indices.</summary>
+        public bool MatchesChild(int index, IntPtr expected)
+        {
+            var children = this.childrenAddresses;
+            return expected != IntPtr.Zero && (uint)index < (uint)children.Length && children[index] == expected;
+        }
+
         /// <summary>Locate a known widget after the panel reorders children between Atlas snapshots.</summary>
         public UiElementBase? FindChildByAddress(int hint, IntPtr expected)
         {

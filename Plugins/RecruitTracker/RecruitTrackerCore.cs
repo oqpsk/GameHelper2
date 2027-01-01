@@ -344,10 +344,11 @@ namespace RecruitTracker
 
             foreach (var o in this.tracker.Outposts)
             {
+                if (!o.IsLoaded || (o != target && !this.Shown(o))) continue;
                 var starred = this.IsStarred(o.Recruit);
-                if (!o.IsLoaded || (o != target && (!this.Shown(o) || (this.Settings.LabelStarredOnly && !starred)))) continue;
+                if (o != target && this.Settings.LabelStarredOnly && !starred) continue;
                 // Never dereference a previous snapshot's index after a drag/reorder.
-                if ((uint)o.Index >= (uint)atlas.TotalChildrens ||
+                if (!atlas.MatchesChild(o.Index, o.Widget) ||
                     atlas[o.Index] is not { } element || element.Address != o.Widget) continue;
                 var center = Center(element);
                 if (!OnScreen(center, display)) continue;

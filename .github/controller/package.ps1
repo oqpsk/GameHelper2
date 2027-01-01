@@ -59,6 +59,9 @@ foreach ($tracker in 'HideoutTracker', 'RecruitTracker') {
     }
 }
 $hostCode = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $stage.FullName 'GameHelper/GameHelper.dll')))
+if (!$hostCode.Contains('AtlasRefresh') -or !$hostCode.Contains('atlasParents') -or !$hostCode.Contains('MatchesChild')) {
+    throw 'Missing Atlas refresh isolation or tracker slot validation'
+}
 if (!$hostCode.Contains('InputTransitionGuard') -or !$hostCode.Contains('get_IsInputTransition')) {
     throw 'Missing input transition protection'
 }

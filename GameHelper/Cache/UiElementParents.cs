@@ -174,6 +174,16 @@ namespace GameHelper.Cache
             }
         }
 
+        // The Atlas owns a frame-local cache. The panel already has a fresh child
+        // vector, so descendants can refer back to it without a second copy.
+        internal void RememberPanel(UiElementBase panel)
+        {
+            lock (this.cache)
+            {
+                this.cache[panel.Address] = panel;
+            }
+        }
+
         public void Clear()
         {
             lock (this.cache)

@@ -41,7 +41,6 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         private static readonly int[] RightPanelCoopPath = { 23 };
 
         private static readonly int[] TempleConsoleChildPath = { 64, 0 };
-        private const int AtlasMapCacheRefreshFrames = 20;
         // Atlas layout notes and offsets in this block are adapted from yokkenUA's Atlas plugin
         // reverse engineering (dfb52db through afecda4), based on live-memory inspection and
         // Ghidra analysis. Keep the behavioral notes with the offsets when updating them.
@@ -88,8 +87,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         private readonly List<AtlasMapNode> atlasMaps = new();
         private readonly List<AtlasRegionButton> atlasOceanButtons = new();
         private readonly List<PlayerMarker> atlasMarkers = new();
-        private int atlasMapCacheFrameCounter = int.MaxValue;
-        private int cachedAtlasMapCount = -1;
+        private readonly UiElementParents atlasParents;
+        private readonly AtlasRefresh atlasRefresh = new();
 
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         private struct AtlasNodeConnectionEdgeOffsets
@@ -135,7 +134,10 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             this.Act3 = new(IntPtr.Zero, this.rootCache);
             this.Act4 = new(IntPtr.Zero, this.rootCache);
             this.Interlude = new(IntPtr.Zero, this.rootCache);
-            this.Atlas = new(IntPtr.Zero, this.rootCache);
+            // Reading nested badges registers node parents. They must never enter
+            // rootCache, which polls every registered parent on every gameplay frame.
+            this.atlasParents = new(this.rootCache, GameStateTypes.InGameState, GameStateTypes.EscapeState, "Atlas");
+            this.Atlas = new(IntPtr.Zero, this.atlasParents);
             this.AtlasSkillsPanel = new(IntPtr.Zero, this.rootCache);
             this.TempleConsole = new(IntPtr.Zero, this.rootCache);
             this.CurrencyExchangePanel = new(IntPtr.Zero, this.rootCache);
@@ -504,8 +506,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             this.RightPanel.Address = IntPtr.Zero;
             this.ChatParent.Address = IntPtr.Zero;
             this.atlasMaps.Clear();
-            this.atlasMapCacheFrameCounter = int.MaxValue;
-            this.cachedAtlasMapCount = -1;
+            this.atlasParents.Clear();
+            this.atlasRefresh.Reset();
         }
 
         /// <inheritdoc />
@@ -514,6 +516,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             if (hasAddressChanged || this.lastControllerMode != Core.GHSettings.EnableControllerMode)
             {
                 this.rootCache.Clear();
+                this.atlasRefresh.Reset();
                 this.ClearSkillNodes();
                 this.lastControllerMode = Core.GHSettings.EnableControllerMode;
             }
@@ -590,43 +593,29 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             this.Act3.Address = ResolveChildAddress(this.WorldMapPanel.Address, [2]);
             this.Act4.Address = ResolveChildAddress(this.WorldMapPanel.Address, [3]);
             this.Interlude.Address = ResolveChildAddress(this.WorldMapPanel.Address, [5]);
-            var atlas = ResolveChildAddress(this.WorldMapPanel.Address, [6]);
-            // Switching input modes can replace the Atlas with one of exactly the same size.
-            if (atlas != this.Atlas.Address) this.cachedAtlasMapCount = -1;
-            this.Atlas.Address = atlas;
+            // The game can keep the entire Atlas tree alive behind a hidden panel.
+            // Drop the previous frame before resolving any children, even on close.
+            this.atlasParents.Clear();
+            var atlas = this.WorldMapPanel.IsVisible ? ResolveChildAddress(this.WorldMapPanel.Address, [6]) : IntPtr.Zero;
+            if (atlas != IntPtr.Zero || this.Atlas.Address != IntPtr.Zero) this.Atlas.Address = atlas;
             this.AtlasSkillsPanel.Address = ResolveChildAddress(atlasSkillsParent, [0]);
             this.TempleConsole.Address = ResolveChildAddress(this.Address, TempleConsoleChildPath);
         }
 
         private void UpdateAtlasMapData()
         {
-            if (this.Atlas.Address == IntPtr.Zero || !this.Atlas.IsVisible)
-            {
-                this.atlasMaps.Clear();
-                this.atlasOceanButtons.Clear();
-                this.atlasMarkers.Clear();
-                this.cachedAtlasMapCount = -1;
-                this.atlasMapCacheFrameCounter = int.MaxValue;
-                return;
-            }
-
             var atlasCount = this.Atlas.TotalChildrens;
-            if (atlasCount <= 0 || atlasCount > 30000)
+            if (!this.Atlas.IsVisible || atlasCount is <= 0 or > 30000)
             {
                 this.atlasMaps.Clear();
                 this.atlasOceanButtons.Clear();
                 this.atlasMarkers.Clear();
-                this.cachedAtlasMapCount = -1;
-                this.atlasMapCacheFrameCounter = int.MaxValue;
+                this.atlasRefresh.Reset();
                 return;
             }
 
-            if (++this.atlasMapCacheFrameCounter < AtlasMapCacheRefreshFrames &&
-                this.cachedAtlasMapCount == atlasCount &&
-                this.atlasMaps.Count > 0)
-            {
-                return;
-            }
+            this.atlasParents.RememberPanel(this.Atlas);
+            if (!this.atlasRefresh.Due(this.Atlas.Address, atlasCount, Environment.TickCount64)) return;
 
             var reader = Core.Process.Handle;
             var connections = ReadAtlasConnections(this.Atlas.Address);
@@ -688,8 +677,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             // renders above the node, so offset its Y center downward ~100px
             // before the nearest-center search to avoid picking the node above.
             const float markerYOffset = 100f;
-            var mapCenters = new List<(Vector2 Center, int Index)>(maps.Count);
-            for (int mi = 0; mi < maps.Count; mi++)
+            var mapCenters = new List<(Vector2 Center, int Index)>(markers.Count > 0 ? maps.Count : 0);
+            for (int mi = 0; markers.Count > 0 && mi < maps.Count; mi++)
             {
                 var mu = this.Atlas[maps[mi].Index];
                 if (mu == null) continue;
@@ -717,8 +706,6 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
 
             this.atlasMarkers.Clear();
             this.atlasMarkers.AddRange(resolved);
-            this.cachedAtlasMapCount = atlasCount;
-            this.atlasMapCacheFrameCounter = 0;
         }
 
         private static AtlasMapNode? ReadAtlasMapNode(
